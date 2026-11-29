@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import AnimatedChaser from './components/AnimatedChaser';
+import { Afterimages, FxLayer, GrowAura, MagnetBeam, TimeSlowOverlay } from './components/Effects';
 import {
-  ABILITIES, ABILITY_KEYS, APP_VERSION, CHASER_SIZE, CURSOR_SIZE, KEY_BINDINGS, LINE_LIFETIME,
-  LINE_THICKNESS, NET_SEND_INTERVAL,
+  ABILITIES, ABILITY_KEYS, APP_VERSION, CHASER_SIZE, CLONE_LIFETIME, CURSOR_SIZE, DIFFICULTIES,
+  DIFFICULTY_KEYS, KEY_BINDINGS, LINE_LIFETIME, LINE_THICKNESS, NET_SEND_INTERVAL,
 } from './game/config';
 import {
   abilityReadyAt, activateAbility, addLine, applyNinjaSnapshot, canUseAbility, clampCursor, createGame,
-  ninjaSize, ninjaSnapshot, resizeGame, spawnParticles, stepGame,
+  ninjaSnapshot, resizeGame, spawnParticles, stepGame,
 } from './game/engine';
 import { hostRoom, joinRoom, normalizeRoomCode } from './game/network';
 
@@ -38,9 +39,18 @@ const actionForKey = (code) => Object.keys(KEY_BINDINGS).find((action) => KEY_BI
 const HEARTBEAT_MS = 1000;
 const CONNECTION_TIMEOUT_MS = 15000;
 
+// Records from before difficulty levels count as "normal"
+for (const r of ['ninja', 'cursor']) {
+  const old = storage.get(`best_${r}`, null);
+  if (old != null && storage.get(`best_${r}_normal`, null) == null) storage.set(`best_${r}_normal`, old);
+}
+
+// Stable pseudo-random draw order, so the cursor player cannot spot the real ninja by which one is on top
+const stackKey = (id) => (Math.imul(Number(id) | 0, 2654435761) >>> 0) % 40; // stays below the cursor (z-50)
+
 // Single-player records: fastest catch as the ninja, longest survival as the cursor
-const saveRecord = (role, ms) => {
-  const key = `best_${role}`;
+const saveRecord = (role, difficulty, ms) => {
+  const key = `best_${role}_${difficulty}`;
   const prev = Number(storage.get(key, 0)) || 0;
   const isRecord = prev === 0 || (role === 'ninja' ? ms < prev : ms > prev);
   if (isRecord) storage.set(key, String(Math.round(ms)));
@@ -91,7 +101,7 @@ const NinjaControls = () => (
     <p>Лови курсор!</p>
     <p><Kbd>A D</Kbd> / <Kbd>← →</Kbd> бег</p>
     <p><Kbd>Space</Kbd> / <Kbd>W</Kbd> прыжок</p>
-    <p><Kbd>1-9</Kbd> способности</p>
+    <p><Kbd>1-7</Kbd> способности</p>
   </>
 );
 
@@ -110,6 +120,10 @@ export default function NinjaGame() {
   const [role, setRole] = useState(null);
   const [playerName, setPlayerName] = useState(() => storage.get('playerName', ''));
   const [selectedHat, setSelectedHat] = useState(() => storage.get('selectedHat', 'none'));
+  const [difficulty, setDifficulty] = useState(() => {
+    const saved = storage.get('difficulty', 'normal');
+    return DIFFICULTIES[saved] ? saved : 'normal';
+  });
   const [settingsTab, setSettingsTab] = useState('name');
   const [notice, setNotice] = useState('');
   const [roomCode, setRoomCode] = useState('');
@@ -129,6 +143,7 @@ export default function NinjaGame() {
   const drawingRef = useRef(null); // last point of the line being drawn
   const lastSendRef = useRef(0);
   const touch = useRef(isTouchDevice()).current;
+  const reduceMotion = useRef(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false).current;
 
   const game = gameRef.current;
   const name = playerName.trim() || 'Игрок';
@@ -173,6 +188,7 @@ export default function NinjaGame() {
       width: window.innerWidth,
       height: window.innerHeight,
       mode,
+      difficulty: mode === 'single' ? difficulty : 'normal',
       role: matchRole,
       now: performance.now(),
       pointer: matchRole === 'cursor' ? lastPointerRef.current : null,
@@ -400,7 +416,7 @@ export default function NinjaGame() {
       const caught = stepGame(g, dtMs, now);
       if (g.role === 'cursor') extendLine(g, now);
       if (caught) {
-        if (g.mode === 'single') g.result = saveRecord(g.role, g.elapsed);
+        if (g.mode === 'single') g.result = saveRecord(g.role, g.difficulty, g.elapsed);
         else send({ type: 'gameOver', t: g.elapsed });
       }
 
@@ -443,7 +459,8 @@ export default function NinjaGame() {
       if (!g) return;
       const digit = /^(Digit|Numpad)([1-9])$/.exec(e.code);
       if (digit) {
-        triggerAbility(ABILITY_KEYS[Number(digit[2]) - 1]);
+        const abilityName = ABILITY_KEYS[Number(digit[2]) - 1];
+        if (abilityName) triggerAbility(abilityName);
         return;
       }
       const action = actionForKey(e.code);
@@ -535,6 +552,11 @@ export default function NinjaGame() {
     storage.set('playerName', value.trim());
   };
 
+  const chooseDifficulty = (level) => {
+    setDifficulty(level);
+    storage.set('difficulty', level);
+  };
+
   const chooseHat = (hat) => {
     setSelectedHat(hat);
     storage.set('selectedHat', hat);
@@ -574,7 +596,20 @@ export default function NinjaGame() {
       <Screen width="max-w-xl">
         <div className="text-center mb-4"><span className="text-5xl">🎮</span></div>
         <h1 className="text-2xl font-bold text-white mb-1 text-center">Одиночная игра</h1>
-        <p className="text-gray-400 text-center mb-5 text-sm">Выбери, за кого играть</p>
+        <p className="text-gray-400 text-center mb-4 text-sm">Выбери сложность и за кого играть</p>
+        <div className="grid grid-cols-3 gap-2 mb-4" role="radiogroup" aria-label="Сложность">
+          {DIFFICULTY_KEYS.map((level) => (
+            <button
+              key={level}
+              role="radio"
+              aria-checked={difficulty === level}
+              onClick={() => chooseDifficulty(level)}
+              className={`px-2 py-2.5 rounded-lg border-2 text-sm font-bold transition-colors ${difficulty === level ? 'border-purple-400 bg-purple-500/25 text-white' : 'border-slate-600 bg-slate-700/50 text-gray-400 hover:border-slate-500'}`}
+            >
+              {DIFFICULTIES[level].emoji} {DIFFICULTIES[level].label}
+            </button>
+          ))}
+        </div>
         <div className="grid grid-cols-2 gap-3 sm:gap-4">
           <RoleCard role="ninja" onClick={() => startSinglePlayer('ninja')}>
             <NinjaControls />
@@ -631,7 +666,7 @@ export default function NinjaGame() {
               <li>• Бег: <b className="text-purple-400">A/D</b> или <b className="text-purple-400">← →</b> (с разгоном)</li>
               <li>• Прыжок: <b className="text-purple-400">Space</b>, <b className="text-purple-400">W</b> или <b className="text-purple-400">↑</b></li>
               <li>• У стены: <b className="text-purple-400">W/↑</b> — карабкаться, <b className="text-purple-400">Space</b> — прыжок от стены</li>
-              <li>• <b className="text-purple-400">S/↓</b> — присесть, <b className="text-purple-400">1-9</b> — способности</li>
+              <li>• <b className="text-purple-400">S/↓</b> — присесть, <b className="text-purple-400">1-7</b> — способности</li>
               <li>• <span className="text-yellow-400">Банни-хоп:</span> прыгай сразу после приземления — каждый прыжок выше</li>
               <li>• Цель: поймать курсор как можно быстрее</li>
             </RulesBlock>
@@ -640,6 +675,12 @@ export default function NinjaGame() {
               <li>• Зажми <b className="text-purple-400">ЛКМ</b> и веди — нарисуешь стену, она исчезнет через {LINE_LIFETIME / 1000} с</li>
               <li>• Ниндзя может стоять на линиях и отскакивает от них</li>
               <li>• Цель: продержаться как можно дольше</li>
+            </RulesBlock>
+            <RulesBlock icon="🎚️" title="Сложность (одиночная игра)">
+              <li>• <b>🟢 Лёгкий</b> — AI медленный и редко использует способности</li>
+              <li>• <b>🟡 Нормальный</b> — сбалансированный AI</li>
+              <li>• <b>🔴 Сложный</b> — AI быстрый, предугадывает движение и часто применяет способности</li>
+              <li>• Рекорды хранятся отдельно для каждой сложности</li>
             </RulesBlock>
             <RulesBlock icon="👥" title="Мультиплеер">
               <li>• Один игрок создаёт комнату и отправляет ссылку, второй открывает её</li>
@@ -818,10 +859,9 @@ export default function NinjaGame() {
   const isSingle = game.mode === 'single';
   const isNinja = game.role === 'ninja';
   const ability = game.ability ? ABILITIES[game.ability.name] : null;
-  const size = ninjaSize(game);
-  const ghost = game.ability?.name === 'GHOST';
-  // Ghost hides the ninja from the cursor player; the ninja player still sees a faint outline
-  const ninjaOpacity = ghost ? (isNinja ? 0.35 : 0.12) : 1;
+  const size = CHASER_SIZE * (game.ninja.scale || 1);
+  const shaking = !reduceMotion && now < game.shakeUntil;
+  const shake = shaking ? `translate(${(Math.random() - 0.5) * 12}px, ${(Math.random() - 0.5) * 12}px)` : 'none';
   const slowed = now < game.slowUntil;
   const stunned = now < game.stunUntil;
   const crouching = isNinja && game.keys.down && !!game.ninja.onSurface;
@@ -841,6 +881,11 @@ export default function NinjaGame() {
         <div className="bg-black/80 border border-yellow-500 px-4 py-1.5 rounded-full text-white font-bold text-lg tabular-nums">
           ⏱ {formatTime(game.elapsed)}
         </div>
+        {isSingle && (
+          <div className="bg-black/70 border border-slate-600 px-3 py-1.5 rounded-full text-white text-sm">
+            {DIFFICULTIES[game.difficulty].emoji} {DIFFICULTIES[game.difficulty].label}
+          </div>
+        )}
         {isNinja && game.bunny.streak > 0 && game.ninja.onSurface !== 'ground' && (
           <div className="bg-gradient-to-r from-orange-500 to-red-500 px-3 py-1.5 rounded-full text-white font-bold text-sm">🔥 COMBO x{game.bunny.streak}</div>
         )}
@@ -869,9 +914,10 @@ export default function NinjaGame() {
         className={`relative w-full h-full touch-none ${game.over || isNinja ? 'cursor-default' : 'cursor-none'}`}
         style={{
           background: 'linear-gradient(to bottom, #1a1a2e 0%, #16213e 50%, #0f3460 100%)',
-          filter: slowed ? 'hue-rotate(30deg) saturate(1.5)' : 'none',
         }}
       >
+        {/* Shake moves this inner layer only, so pointer coordinates of the field stay stable */}
+        <div className="absolute inset-0" style={{ transform: shake }}>
         <div
           className="absolute inset-0 pointer-events-none opacity-10"
           style={{
@@ -891,7 +937,6 @@ export default function NinjaGame() {
                 top: t.y - t.size / 3,
                 width: t.size / 1.5,
                 height: t.size / 1.5,
-                opacity: ghost && !isNinja ? 0 : 1,
                 background: `radial-gradient(circle, rgba(239, 68, 68, ${life * 0.6}) 0%, transparent 70%)`,
               }}
             />
@@ -908,8 +953,9 @@ export default function NinjaGame() {
               width: p.size,
               height: p.size,
               backgroundColor: p.color,
-              opacity: p.life * 0.9,
-              boxShadow: `0 0 ${p.size * 2}px ${p.color}`,
+              opacity: p.life * (p.soft ? 0.5 : 0.9),
+              boxShadow: p.soft ? 'none' : `0 0 ${p.size * 2}px ${p.color}`,
+              filter: p.soft ? 'blur(2px)' : 'none',
             }}
           />
         ))}
@@ -923,9 +969,10 @@ export default function NinjaGame() {
               top: wave.y - wave.radius,
               width: wave.radius * 2,
               height: wave.radius * 2,
-              border: '3px solid rgba(139, 92, 246, 0.8)',
-              opacity: (1 - wave.radius / wave.maxRadius) * 0.9,
-              boxShadow: '0 0 20px rgba(139, 92, 246, 0.6), inset 0 0 20px rgba(139, 92, 246, 0.3)',
+              border: '4px solid rgba(165, 180, 252, 0.9)',
+              background: 'radial-gradient(circle, transparent 55%, rgba(99, 102, 241, 0.25) 75%, transparent 80%)',
+              opacity: (1 - wave.radius / wave.maxRadius) * 0.95,
+              boxShadow: '0 0 24px rgba(129, 140, 248, 0.8), inset 0 0 24px rgba(129, 140, 248, 0.5)',
             }}
           />
         ))}
@@ -952,15 +999,18 @@ export default function NinjaGame() {
         {!game.over && (
           <>
             <div
-              className={`absolute pointer-events-none z-50 rounded-full ${stunned ? 'bg-indigo-300' : 'bg-yellow-400'}`}
+              className={`absolute pointer-events-none z-50 rounded-full ${stunned ? 'bg-indigo-300 animate-pulse' : slowed ? 'bg-orange-300' : 'bg-yellow-400'}`}
               style={{
                 left: game.cursor.x - CURSOR_SIZE / 2,
                 top: game.cursor.y - CURSOR_SIZE / 2,
                 width: CURSOR_SIZE,
                 height: CURSOR_SIZE,
-                boxShadow: '0 0 15px rgba(251, 191, 36, 0.8)',
+                boxShadow: stunned ? '0 0 18px rgba(165, 180, 252, 0.9)' : slowed ? '0 0 22px rgba(249, 115, 22, 0.9)' : '0 0 15px rgba(251, 191, 36, 0.8)',
               }}
             />
+            {stunned && (
+              <div className="absolute pointer-events-none z-50 text-lg animate-spin" style={{ left: game.cursor.x - 10, top: game.cursor.y - CURSOR_SIZE - 6 }}>💫</div>
+            )}
             {!isNinja && selectedHat === 'tophat' && (
               <div
                 className="absolute pointer-events-none z-50 text-xl"
@@ -972,27 +1022,36 @@ export default function NinjaGame() {
           </>
         )}
 
+        <Afterimages items={game.afterimages} now={now} animTime={game.animTime} />
+        {game.ability?.name === 'GROW' && <GrowAura x={game.ninja.x} y={game.ninja.y} size={size} />}
+        {game.ability?.name === 'MAGNET' && !game.over && <MagnetBeam from={game.ninja} to={game.cursor} />}
+
+        {/* The ninja player sees translucent pink clones; the cursor player cannot tell them from the ninja */}
         {game.clones.map((clone) => (
+          <div key={clone.id} className="absolute inset-0 pointer-events-none" style={{ zIndex: isNinja ? 1 : 1 + stackKey(clone.id) }}>
           <AnimatedChaser
-            key={clone.id}
             x={clone.x}
             y={clone.y}
             size={CHASER_SIZE}
-            opacity={Math.max(0, 1 - (now - clone.createdAt) / 4000)}
-            ability={null}
-            isClone
+            opacity={isNinja ? Math.max(0.25, 0.85 - ((now - clone.createdAt) / CLONE_LIFETIME) * 0.6) : 1}
+            ability={isNinja ? null : game.ability?.name}
+            isClone={isNinja}
             vx={clone.vx}
             vy={clone.vy}
-            onSurface={null}
-            animTime={game.animTime}
+            onSurface={clone.onSurface}
+            animTime={game.animTime + clone.createdAt}
+            cursorX={game.cursor.x}
+            cursorY={game.cursor.y}
           />
+          </div>
         ))}
 
+        <div className="absolute inset-0 pointer-events-none" style={{ zIndex: isNinja || !game.clones.length ? 41 : 1 + stackKey((game.clones[0].id | 0) ^ 0x5bd1e995) }}>
         <AnimatedChaser
           x={game.ninja.x}
           y={game.ninja.y}
           size={size}
-          opacity={ninjaOpacity}
+          opacity={1}
           ability={game.ability?.name}
           isClone={false}
           vx={game.ninja.vx}
@@ -1004,9 +1063,13 @@ export default function NinjaGame() {
           cursorY={game.cursor.y}
           selectedHat={isNinja ? selectedHat : 'none'}
         />
+        </div>
 
-        {game.ninja.onSurface === 'left_wall' && <div className="absolute left-0 top-1/2 -translate-y-1/2 w-2 h-32 bg-green-400 opacity-70" />}
-        {game.ninja.onSurface === 'right_wall' && <div className="absolute right-0 top-1/2 -translate-y-1/2 w-2 h-32 bg-green-400 opacity-70" />}
+        {isNinja && game.ninja.onSurface === 'left_wall' && <div className="absolute left-0 top-1/2 -translate-y-1/2 w-2 h-32 bg-green-400 opacity-70" />}
+        {isNinja && game.ninja.onSurface === 'right_wall' && <div className="absolute right-0 top-1/2 -translate-y-1/2 w-2 h-32 bg-green-400 opacity-70" />}
+
+        <FxLayer fx={game.fx} />
+        {slowed && <TimeSlowOverlay />}
 
         <div
           className="absolute bottom-0 left-0 right-0 h-2"
@@ -1017,11 +1080,13 @@ export default function NinjaGame() {
           <div className={`absolute ${isNinja ? 'top-[13rem] sm:top-32' : 'top-24 sm:top-20'} left-1/2 -translate-x-1/2 z-20 pointer-events-none px-4 w-max max-w-full`}>
             <div className="bg-black/70 px-5 py-2.5 rounded-full border border-purple-500/50 text-white text-sm sm:text-base text-center">
               {isNinja
-                ? (touch ? '🥷 Кнопки внизу — бег и прыжок, иконки сверху — способности' : '🥷 Лови курсор! A/D — бег, Space — прыжок, 1-9 — способности')
+                ? (touch ? '🥷 Кнопки внизу — бег и прыжок, иконки сверху — способности' : '🥷 Лови курсор! A/D — бег, Space — прыжок, 1-7 — способности')
                 : (touch ? '🎯 Води пальцем — убегай и рисуй стены!' : '🎯 Убегай мышкой! Зажми ЛКМ — рисуй стены')}
             </div>
           </div>
         )}
+
+        </div>
 
         {result && (
           <div className="absolute inset-0 bg-black/80 flex z-40 p-4 overflow-y-auto touch-pan-y" onPointerDown={(e) => e.stopPropagation()}>
@@ -1054,7 +1119,7 @@ export default function NinjaGame() {
         )}
       </div>
 
-      {/* Ability bar (ninja only) — clickable/tappable as well as keys 1-9 */}
+      {/* Ability bar (ninja only) — clickable/tappable as well as keys 1-7 */}
       {isNinja && !game.over && (
         <div className="absolute top-[6.5rem] sm:top-16 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-50 flex flex-wrap justify-center gap-1.5 sm:gap-2">
           {ABILITY_KEYS.map((key, i) => {

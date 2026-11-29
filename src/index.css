@@ -120,3 +120,159 @@ input:focus {
   font-family: 'Press Start 2P', monospace;
   font-size: 10px;
 }
+
+/* ---------- Ability effects (see src/components/Effects.jsx) ---------- */
+
+.fx-ring,
+.fx-implode,
+.fx-smoke,
+.fx-portal,
+.fx-clock,
+.fx-burst,
+.fx-flash,
+.fx-label {
+  animation-duration: var(--fx-duration);
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  animation-fill-mode: forwards;
+}
+
+.fx-ring {
+  border: 4px solid var(--fx-color);
+  box-shadow: 0 0 24px var(--fx-color), inset 0 0 18px var(--fx-color);
+  animation-name: fx-ring;
+}
+.fx-ring.fx-flat { animation-name: fx-ring-flat; }
+@keyframes fx-ring { from { transform: scale(0.1); opacity: 1; } to { transform: scale(1); opacity: 0; } }
+@keyframes fx-ring-flat { from { transform: scale(0.1, 0.03); opacity: 1; } to { transform: scale(1, 0.25); opacity: 0; } }
+
+.fx-implode {
+  border: 3px dashed var(--fx-color);
+  box-shadow: 0 0 30px var(--fx-color);
+  animation-name: fx-implode;
+}
+@keyframes fx-implode { from { transform: scale(1) rotate(0deg); opacity: 0; } 30% { opacity: 1; } to { transform: scale(0.05) rotate(240deg); opacity: 0.2; } }
+
+.fx-smoke {
+  background: radial-gradient(circle, rgba(226, 232, 240, 0.95) 0%, rgba(148, 163, 184, 0.7) 45%, transparent 72%);
+  filter: blur(3px);
+  animation-name: fx-smoke;
+}
+@keyframes fx-smoke { from { transform: scale(0.3); opacity: 1; } 40% { opacity: 0.95; } to { transform: scale(1.7); opacity: 0; } }
+
+.fx-portal {
+  background: conic-gradient(from 0deg, transparent, var(--fx-color), transparent, var(--fx-color), transparent);
+  -webkit-mask: radial-gradient(circle, transparent 28%, #000 30%, #000 60%, transparent 70%);
+  mask: radial-gradient(circle, transparent 28%, #000 30%, #000 60%, transparent 70%);
+  box-shadow: 0 0 40px var(--fx-color);
+  animation-name: fx-portal;
+}
+@keyframes fx-portal { from { transform: scale(0) rotate(0deg); opacity: 1; } 50% { transform: scale(1) rotate(360deg); opacity: 1; } to { transform: scale(0) rotate(720deg); opacity: 0; } }
+
+.fx-burst span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 50%;
+  height: 3px;
+  margin-top: -1.5px;
+  transform-origin: 0 50%;
+  background: linear-gradient(to right, transparent, var(--fx-color));
+  border-radius: 2px;
+  box-shadow: 0 0 8px var(--fx-color);
+}
+.fx-burst { animation-name: fx-burst; }
+@keyframes fx-burst { from { transform: scale(0.2); opacity: 1; } to { transform: scale(1.1); opacity: 0; } }
+@keyframes fx-fade { from { opacity: 1; } to { opacity: 0; } }
+
+.fx-flash { animation-name: fx-fade; }
+
+.fx-label {
+  color: #fff;
+  text-shadow: 0 0 10px var(--fx-color), 0 0 20px var(--fx-color), 0 2px 0 rgba(0, 0, 0, 0.6);
+  transform: translate(-50%, 0);
+  animation-name: fx-label;
+}
+@keyframes fx-label {
+  from { transform: translate(-50%, 10px) scale(0.6); opacity: 0; }
+  20% { transform: translate(-50%, 0) scale(1.15); opacity: 1; }
+  70% { opacity: 1; }
+  to { transform: translate(-50%, -40px) scale(1); opacity: 0; }
+}
+
+.fx-clock {
+  border: 3px solid var(--fx-color);
+  box-shadow: 0 0 30px var(--fx-color), inset 0 0 30px rgba(249, 115, 22, 0.35);
+  animation-name: fx-ring;
+}
+
+.fx-timeslow {
+  background: radial-gradient(circle at center, transparent 45%, rgba(249, 115, 22, 0.18) 75%, rgba(124, 45, 18, 0.45) 100%);
+  animation: fx-fade-in 300ms ease-out;
+}
+.fx-timeslow-dial {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(60vw, 60vh);
+  height: min(60vw, 60vh);
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  border: 2px solid rgba(253, 186, 116, 0.3);
+  box-shadow: 0 0 40px rgba(249, 115, 22, 0.15), inset 0 0 40px rgba(249, 115, 22, 0.12);
+}
+/* Hour ticks: a thin outer band of a conic gradient */
+.fx-timeslow-dial::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 9999px;
+  background: repeating-conic-gradient(from -1deg, rgba(253, 186, 116, 0.55) 0deg 2deg, transparent 2deg 30deg);
+  -webkit-mask: radial-gradient(circle, transparent 0 86%, #000 87%);
+  mask: radial-gradient(circle, transparent 0 86%, #000 87%);
+}
+/* Sweeping hand */
+.fx-timeslow-dial::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 1.5px);
+  top: 12%;
+  width: 3px;
+  height: 38%;
+  border-radius: 3px;
+  background: linear-gradient(to top, rgba(253, 186, 116, 0.2), rgba(253, 186, 116, 0.8));
+  transform-origin: 50% 100%;
+  animation: fx-spin 2s linear infinite;
+}
+@keyframes fx-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fx-spin { to { transform: rotate(360deg); } }
+
+.fx-magnet-line {
+  fill: none;
+  stroke: #34d399;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 14;
+  filter: drop-shadow(0 0 4px #10b981);
+  animation: fx-magnet-flow 0.45s linear infinite;
+}
+@keyframes fx-magnet-flow { to { stroke-dashoffset: -20; } }
+.fx-magnet-target {
+  fill: none;
+  stroke: #6ee7b7;
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fx-magnet-pulse 0.6s ease-in-out infinite;
+}
+@keyframes fx-magnet-pulse { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(0.6); opacity: 0.4; } }
+
+.fx-aura {
+  background: radial-gradient(circle, rgba(253, 224, 71, 0.45) 0%, rgba(234, 179, 8, 0.2) 45%, transparent 70%);
+  animation: fx-aura 0.8s ease-in-out infinite;
+}
+@keyframes fx-aura { 0%, 100% { transform: scale(0.92); opacity: 0.8; } 50% { transform: scale(1.08); opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-timeslow-dial::after, .fx-aura, .fx-magnet-line, .fx-magnet-target { animation: none; }
+  .fx-flash { animation: none; opacity: 0; }
+  .fx-portal, .fx-implode, .fx-burst, .fx-ring, .fx-clock { animation-name: fx-fade; }
+}

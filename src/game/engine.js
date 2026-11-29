@@ -1,13 +1,15 @@
 // Game simulation. Everything here mutates a plain `game` object and never touches React,
 // so one requestAnimationFrame loop can drive it and re-render once per frame.
 import {
-  ABILITIES, CHASER_SIZE, CLONE_LIFETIME, CURSOR_SIZE, GRAVITY, LINE_LIFETIME,
-  LINE_THICKNESS, MAX_LINES, PULL_FORCE, STUN_DURATION,
+  ABILITIES, CHASER_SIZE, CLONE_LIFETIME, CLONE_ROLES, CURSOR_SIZE, DIFFICULTIES, GRAVITY,
+  LINE_LIFETIME, LINE_THICKNESS, MAGNET_FORCE, MAX_LINES, STUN_DURATION,
 } from './config';
 
 const FRAME_MS = 1000 / 60;
 const CATCH_GRACE_MS = 1000;
-const MAX_PARTICLES = 150;
+const MAX_PARTICLES = 200;
+const AFTERIMAGE_MS = 260;
+const AI_CURSOR_TOP = 80;
 const AI_ABILITIES = Object.keys(ABILITIES);
 
 let nextId = 1;
@@ -16,16 +18,18 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 // Frame-rate independent damping: `factor` is the per-60Hz-frame multiplier
 const damp = (factor, dt) => Math.pow(factor, dt);
 
-export const createGame = ({ width, height, mode, role, now, pointer = null }) => ({
+export const createGame = ({ width, height, mode, role, now, pointer = null, difficulty = 'normal' }) => ({
   width,
   height,
   mode, // 'single' | 'multi'
   role, // role of the local player: 'ninja' | 'cursor'
+  difficulty,
   elapsed: 0,
   over: false,
   graceUntil: now + CATCH_GRACE_MS,
-  ninja: { x: width * 0.2, y: height - CHASER_SIZE / 2, vx: 0, vy: 0, onSurface: 'ground' },
+  ninja: { x: width * 0.2, y: height - CHASER_SIZE / 2, vx: 0, vy: 0, onSurface: 'ground', scale: 1 },
   cursor: pointer ? { ...pointer } : { x: width * 0.75, y: height * 0.35 },
+  cursorVel: { x: 0, y: 0 },
   pointer, // last real mouse/touch position of a human cursor
   cursorOffset: { x: 0, y: 0 }, // displacement of a human cursor caused by pulls
   remoteNinja: null,
@@ -34,6 +38,7 @@ export const createGame = ({ width, height, mode, role, now, pointer = null }) =
   ability: null, // { name, endsAt }
   cooldowns: {}, // name -> timestamp when fully recharged
   lastAiAbilityAt: now,
+  lastAiDashAt: now,
   slowUntil: 0,
   stunUntil: 0,
   clones: [],
@@ -41,12 +46,80 @@ export const createGame = ({ width, height, mode, role, now, pointer = null }) =
   particles: [],
   trails: [],
   lines: [],
+  fx: [], // short-lived visual effects: rings, smoke, portals, labels...
+  afterimages: [],
+  lastAfterimageAt: 0,
+  shakeUntil: 0,
   bunny: { streak: 0, lastLandTime: 0 },
   animTime: 0,
 });
 
 export const ninjaSize = (game) => CHASER_SIZE * (game.ability?.name === 'GROW' ? 1.8 : 1);
 const isActive = (game, name) => game.ability?.name === name;
+const ai = (game) => DIFFICULTIES[game.difficulty] || DIFFICULTIES.normal;
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+export const spawnFx = (game, fx, now) => {
+  game.fx.push({ id: uid(), createdAt: now, ...fx });
+};
+
+const smokeAt = (game, x, y, now, size = 70) => {
+  spawnFx(game, { type: 'smoke', x, y, size, duration: 650 }, now);
+  for (let i = 0; i < 8; i++) {
+    const a = Math.random() * Math.PI * 2;
+    game.particles.push({
+      id: uid(), x, y, color: '#cbd5e1',
+      vx: Math.cos(a) * (1 + Math.random() * 3),
+      vy: Math.sin(a) * (1 + Math.random() * 3) - 1,
+      life: 0.8, size: 6 + Math.random() * 8, soft: true,
+    });
+  }
+};
+
+/**
+ * Purely visual part of an ability. Runs where the ability is activated and, in multiplayer,
+ * on the cursor side when a snapshot reports a new ability, so both players see the same show.
+ */
+export const abilityFx = (game, name, now, at = game.ninja) => {
+  const def = ABILITIES[name];
+  const { x, y } = at;
+  if (name !== 'CLONE') spawnFx(game, { type: 'label', x, y: y - 50, text: `${def.emoji} ${def.name}`, color: def.glow, duration: 900 }, now);
+  switch (name) {
+    case 'SUPER_JUMP':
+      spawnFx(game, { type: 'ring', x, y: y + 18, size: 140, color: def.glow, duration: 500, flat: true }, now);
+      for (let i = 0; i < 18; i++) {
+        game.particles.push({ id: uid(), x: x + (Math.random() - 0.5) * 30, y: y + 15, color: def.glow, vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 4, life: 1, size: 3 + Math.random() * 3 });
+      }
+      break;
+    case 'DASH':
+      spawnFx(game, { type: 'burst', x, y, size: 160, color: def.glow, duration: 350 }, now);
+      spawnFx(game, { type: 'flash', color: 'rgba(239, 68, 68, 0.18)', duration: 180 }, now);
+      break;
+    case 'TELEPORT':
+      spawnFx(game, { type: 'portal', x, y, size: 110, color: def.glow, duration: 600 }, now);
+      break;
+    case 'GROW':
+      spawnFx(game, { type: 'ring', x, y, size: 260, color: def.glow, duration: 600 }, now);
+      spawnFx(game, { type: 'ring', x, y, size: 180, color: '#fde68a', duration: 450 }, now);
+      break;
+    case 'CLONE':
+      smokeAt(game, x, y, now, 110);
+      break;
+    case 'SHOCKWAVE':
+      spawnFx(game, { type: 'flash', color: 'rgba(129, 140, 248, 0.35)', duration: 220 }, now);
+      spawnFx(game, { type: 'ring', x, y, size: 120, color: '#e0e7ff', duration: 300 }, now);
+      game.shakeUntil = now + 380;
+      break;
+    case 'TIME_SLOW':
+      spawnFx(game, { type: 'clock', x, y, size: 420, color: def.glow, duration: 900 }, now);
+      break;
+    case 'MAGNET':
+      spawnFx(game, { type: 'implode', x, y, size: 260, color: def.glow, duration: 500 }, now);
+      break;
+    default:
+      break;
+  }
+};
 
 export const spawnParticles = (game, x, y, color, count = 15) => {
   for (let i = 0; i < count; i++) {
@@ -74,9 +147,10 @@ export const activateAbility = (game, name, now) => {
   const c = game.cursor;
   const angle = Math.atan2(c.y - n.y, c.x - n.x);
 
-  game.ability = { name, endsAt: now + def.duration };
+  game.ability = { name, endsAt: now + def.duration, id: uid() };
   game.cooldowns[name] = now + def.cooldown;
   spawnParticles(game, n.x, n.y, def.glow, 20);
+  abilityFx(game, name, now);
 
   switch (name) {
     case 'SUPER_JUMP':
@@ -97,21 +171,21 @@ export const activateAbility = (game, name, now) => {
       n.vy = Math.sin(angle) * 5;
       n.onSurface = null;
       game.sweepFrom = null; // a teleport does not sweep through the cursor
+      spawnFx(game, { type: 'portal', x: n.x, y: n.y, size: 110, color: def.glow, duration: 600 }, now); // arrival
       break;
     }
-    case 'CLONE':
-      for (let i = 0; i < 4; i++) {
-        const a = (Math.PI / 2) * i;
+    case 'CLONE': {
+      // All five burst out of one smoke cloud with the same kind of hop, so nothing marks the real one
+      const burst = () => ({ vx: (Math.random() < 0.5 ? -1 : 1) * (3 + Math.random() * 5), vy: -6 - Math.random() * 4 });
+      Object.assign(n, burst(), { onSurface: null, scale: 1 });
+      [...CLONE_ROLES].sort(() => Math.random() - 0.5).forEach((role) => {
         game.clones.push({
-          id: uid(),
-          x: clamp(n.x + Math.cos(a) * 80, CHASER_SIZE / 2, game.width - CHASER_SIZE / 2),
-          y: clamp(n.y + Math.sin(a) * 80, CHASER_SIZE / 2, game.height - CHASER_SIZE / 2),
-          vx: Math.cos(a) * 3,
-          vy: Math.sin(a) * 3,
-          createdAt: now,
+          id: uid(), role, x: n.x, y: n.y, ...burst(), onSurface: null, scale: 1, createdAt: now,
+          flank: (Math.random() - 0.5) * 140, act: 'idle', nextActAt: 0,
         });
-      }
+      });
       break;
+    }
     case 'SHOCKWAVE':
       for (let i = 0; i < 3; i++) {
         game.waves.push({ id: uid(), x: n.x, y: n.y, radius: 20 + i * 40, maxRadius: 250, speed: 10 });
@@ -121,7 +195,7 @@ export const activateAbility = (game, name, now) => {
       game.slowUntil = now + def.duration;
       break;
     default:
-      break; // GROW, GHOST, VORTEX, MAGNET are continuous effects
+      break; // GROW and MAGNET are continuous effects
   }
   return true;
 };
@@ -161,7 +235,7 @@ export const lineCollision = (cx, cy, radius, line) => {
 };
 
 // Moves a body in small sub-steps so fast bodies cannot tunnel through drawn lines
-const moveBody = (game, body, size, dt, now, { bounceWalls }) => {
+const moveBody = (game, body, size, dt, now, { bounceWalls, trackLanding = true }) => {
   const r = size / 2;
   const wasInAir = !body.onSurface;
   const prevSurface = body.onSurface;
@@ -193,7 +267,7 @@ const moveBody = (game, body, size, dt, now, { bounceWalls }) => {
     body.y = game.height - r;
     if (body.vy > 0) body.vy = 0;
     body.onSurface = 'ground';
-    if (wasInAir) game.bunny.lastLandTime = now;
+    if (wasInAir && trackLanding) game.bunny.lastLandTime = now;
   }
   if (body.y <= r) {
     body.y = r;
@@ -210,7 +284,7 @@ const moveBody = (game, body, size, dt, now, { bounceWalls }) => {
     body.onSurface = 'right_wall';
   }
   // Touching a wall keeps the bunny-hop chain alive
-  if (body.onSurface !== prevSurface && (body.onSurface === 'left_wall' || body.onSurface === 'right_wall')) {
+  if (trackLanding && body.onSurface !== prevSurface && (body.onSurface === 'left_wall' || body.onSurface === 'right_wall')) {
     game.bunny.lastLandTime = now;
   }
 };
@@ -254,15 +328,22 @@ const stepPlayerNinja = (game, dt, now) => {
 };
 
 const stepAiNinja = (game, dt, now) => {
+  const cfg = ai(game).ninja;
   const n = game.ninja;
-  const c = game.cursor;
+  // Harder AI aims where the cursor is heading, not where it is
+  const c = { x: game.cursor.x + game.cursorVel.x * cfg.predict, y: game.cursor.y + game.cursorVel.y * cfg.predict };
   const size = ninjaSize(game);
   const dx = c.x - n.x;
   const dy = c.y - n.y;
   const distance = Math.hypot(dx, dy);
   const angle = Math.atan2(dy, dx);
 
-  if (!game.ability && now - game.lastAiAbilityAt > 2000 && distance > 100 && Math.random() < 0.015 * dt) {
+  // Deliberate dash when the cursor is in range (stronger levels only)
+  if (distance < cfg.dashRange && distance > 60 && now - game.lastAiDashAt > cfg.dashGap && Math.random() < cfg.dashChance * dt) {
+    if (activateAbility(game, 'DASH', now)) game.lastAiDashAt = now;
+  }
+
+  if (!game.ability && now - game.lastAiAbilityAt > cfg.abilityGap && distance > 100 && Math.random() < cfg.abilityChance * dt) {
     const available = AI_ABILITIES.filter((name) => canUseAbility(game, name, now));
     if (available.length) {
       activateAbility(game, available[Math.floor(Math.random() * available.length)], now);
@@ -270,9 +351,17 @@ const stepAiNinja = (game, dt, now) => {
     }
   }
 
-  let speed = 0.4;
+  // While clones are out the real ninja moves exactly like a hunter clone, so it cannot be spotted
+  if (game.clones.length) {
+    n.role = 'hunter';
+    n.flank = n.flank ?? 0;
+    stepClone(game, n, dt, now, size, true);
+    return;
+  }
+
+  let speed = cfg.accel;
   if (isActive(game, 'DASH')) speed = 0;
-  else if (isActive(game, 'VORTEX') || isActive(game, 'MAGNET')) speed = 0.6;
+  else if (isActive(game, 'MAGNET')) speed *= 1.5;
   if (now < game.slowUntil) speed *= 0.6; // the AI's own Chronos would be useless otherwise
 
   n.vx += Math.cos(angle) * speed * dt;
@@ -285,22 +374,22 @@ const stepAiNinja = (game, dt, now) => {
   moveBody(game, n, size, dt, now, { bounceWalls: true });
 
   if (n.onSurface === 'ground') {
-    if (Math.abs(dy) > 50 && Math.random() < 0.01 * dt) {
+    if (Math.abs(dy) > 50 && Math.random() < 0.01 * cfg.jumpMul * dt) {
       n.vy = -12;
       n.vx += Math.cos(angle) * 4;
     }
-    if (c.y < n.y - 100 && Math.random() < 0.025 * dt) {
+    if (c.y < n.y - 100 && Math.random() < 0.025 * cfg.jumpMul * dt) {
       n.vx = c.x < game.width / 2 ? -12 : 12; // run at a wall to climb it
       n.vy = -16;
-      spawnParticles(game, n.x, n.y, '#10b981', 12);
+      if (!game.clones.length) spawnParticles(game, n.x, n.y, '#10b981', 12);
     }
   } else if (n.onSurface === 'left_wall' || n.onSurface === 'right_wall') {
     if (c.y < n.y - 30) n.vy = -4;
     const towardsCursor = n.onSurface === 'left_wall' ? c.x > n.x + 80 : c.x < n.x - 80;
-    if (towardsCursor && Math.random() < 0.03 * dt) {
+    if (towardsCursor && Math.random() < 0.03 * cfg.jumpMul * dt) {
       n.vx = Math.cos(angle) * 16;
       n.vy = Math.sin(angle) * 16 - 3;
-      spawnParticles(game, n.x, n.y, '#10b981', 15);
+      if (!game.clones.length) spawnParticles(game, n.x, n.y, '#10b981', 15);
     }
   }
 };
@@ -316,14 +405,18 @@ const stepRemoteNinja = (game, dt) => {
   n.vx = target.vx;
   n.vy = target.vy;
   n.onSurface = target.onSurface;
+  for (const clone of game.clones) {
+    if (!clone.target) continue;
+    clone.x += (clone.target.x - clone.x) * k;
+    clone.y += (clone.target.y - clone.y) * k;
+  }
 };
 
 // ---------- Cursor ----------
 
 const pullVector = (game, dt) => {
-  const name = game.ability?.name;
-  const force = PULL_FORCE[name];
-  if (!force) return null;
+  if (!isActive(game, 'MAGNET')) return null;
+  const force = MAGNET_FORCE;
   const dx = game.ninja.x - game.cursor.x;
   const dy = game.ninja.y - game.cursor.y;
   const dist = Math.max(Math.hypot(dx, dy), 1);
@@ -340,24 +433,48 @@ const stepAiCursor = (game, dt, now) => {
   const n = game.ninja;
 
   if (now >= game.stunUntil) {
+    const cfg = ai(game).cursor;
     const speedMul = now < game.slowUntil ? 0.4 : 1;
-    const awareness = isActive(game, 'GHOST') ? 70 : 220;
-    const dx = c.x - n.x;
-    const dy = c.y - n.y;
-    const dist = Math.max(Math.hypot(dx, dy), 1);
     let vx = 0;
     let vy = 0;
+    let threatened = false;
 
-    if (dist < awareness) {
-      const speed = 6 * (1 - dist / awareness) + 1;
+    // The AI cursor cannot tell clones from the ninja either, so it runs from all of them
+    for (const t of [n, ...game.clones]) {
+      const tx = t.x + t.vx * cfg.predict;
+      const ty = t.y + t.vy * cfg.predict;
+      const dx = c.x - tx;
+      const dy = c.y - ty;
+      const dist = Math.max(Math.hypot(dx, dy), 1);
+      if (dist >= cfg.awareness) continue;
+      threatened = true;
+      const speed = cfg.speed * (1 - dist / cfg.awareness) + 1;
       vx += (dx / dist) * speed;
       vy += (dy / dist) * speed;
+    }
+
+    // Sidestep an incoming dash instead of running straight ahead of it
+    if (cfg.dodge && isActive(game, 'DASH')) {
+      const sp = Math.hypot(n.vx, n.vy) || 1;
+      const side = (c.x - n.x) * -n.vy + (c.y - n.y) * n.vx >= 0 ? 1 : -1;
+      vx += (-n.vy / sp) * side * cfg.speed * cfg.dodge;
+      vy += (n.vx / sp) * side * cfg.speed * cfg.dodge;
+      threatened = true;
+    }
+
+    if (threatened) {
       // Avoid getting cornered: steer back towards the middle near the edges
       const margin = 90;
-      if (c.x < margin) vx += 2;
-      if (c.x > game.width - margin) vx -= 2;
-      if (c.y < margin) vy += 2;
-      if (c.y > game.height - margin) vy -= 2;
+      if (c.x < margin) vx += cfg.edgeAvoid;
+      if (c.x > game.width - margin) vx -= cfg.edgeAvoid;
+      if (c.y < margin) vy += cfg.edgeAvoid;
+      if (c.y > game.height - margin) vy -= cfg.edgeAvoid;
+      const len = Math.hypot(vx, vy);
+      const max = cfg.speed * (1 + cfg.dodge * 0.5) + 1;
+      if (len > max) {
+        vx = (vx / len) * max;
+        vy = (vy / len) * max;
+      }
       vx += (Math.random() - 0.5) * 2;
       vy += (Math.random() - 0.5) * 2;
     } else if (Math.random() < 0.02 * dt) {
@@ -374,6 +491,7 @@ const stepAiCursor = (game, dt, now) => {
     c.y += pull.y;
   }
   clampCursor(game, c);
+  c.y = Math.max(c.y, AI_CURSOR_TOP); // stay below the HUD where the player can see it
 };
 
 // Human cursor follows the pointer, except while slowed, stunned or pulled by the ninja
@@ -408,25 +526,60 @@ const stepRemoteCursor = (game, dt) => {
 
 // ---------- Effects ----------
 
+// Each clone runs, jumps and climbs like a ninja, with its own goal
+const stepClone = (game, clone, dt, now, size = CHASER_SIZE, isNinja = false) => {
+  const c = game.cursor;
+  const grounded = clone.onSurface === 'ground' || clone.onSurface === 'line';
+  const onWall = clone.onSurface === 'left_wall' || clone.onSurface === 'right_wall';
+  let dir = 0;
+  let accel = 0.5;
+
+  switch (clone.role) {
+    case 'hunter': {
+      const tx = c.x + clone.flank * Math.min(1, Math.abs(c.x - clone.x) / 200);
+      if (Math.abs(tx - clone.x) > 12) dir = Math.sign(tx - clone.x);
+      accel = 0.55;
+      if (grounded && c.y < clone.y - 70 && Math.random() < 0.06 * dt) clone.vy = -14 - Math.random() * 3;
+      if (onWall && c.y < clone.y - 30) clone.vy = -5;
+      break;
+    }
+    case 'runner':
+      dir = c.x > clone.x ? -1 : 1;
+      if (grounded && Math.random() < 0.02 * dt) clone.vy = -13;
+      if (onWall && Math.random() < 0.1 * dt) {
+        clone.vy = -12;
+        clone.vx = clone.onSurface === 'left_wall' ? 9 : -9;
+      }
+      break;
+    default: // trickster: stands still, then bolts or jumps at random
+      if (now >= clone.nextActAt) {
+        clone.act = pick(['idle', 'idle', 'left', 'right', 'jump', 'dash']);
+        clone.nextActAt = now + 300 + Math.random() * 900;
+        if (clone.act === 'jump' && grounded) clone.vy = -15 - Math.random() * 4;
+        if (clone.act === 'dash') clone.vx = (Math.random() < 0.5 ? -1 : 1) * 14;
+      }
+      dir = clone.act === 'left' ? -1 : clone.act === 'right' ? 1 : 0;
+      accel = 0.6;
+      break;
+  }
+
+  clone.vx += dir * accel * dt;
+  clone.vy += GRAVITY * (onWall ? 0.2 : 1) * dt;
+  clone.vx *= damp(grounded ? 0.9 : 0.99, dt);
+  clone.vy *= damp(0.99, dt);
+  moveBody(game, clone, size, dt, now, { bounceWalls: false, trackLanding: isNinja });
+};
+
 const updateClones = (game, dt, now) => {
   const c = game.cursor;
   let caught = false;
-  game.clones = game.clones.filter((clone) => now - clone.createdAt < CLONE_LIFETIME);
+  game.clones = game.clones.filter((clone) => {
+    if (now - clone.createdAt < CLONE_LIFETIME) return true;
+    smokeAt(game, clone.x, clone.y, now);
+    return false;
+  });
   for (const clone of game.clones) {
-    const angle = Math.atan2(c.y - clone.y, c.x - clone.x);
-    clone.vx = (clone.vx + Math.cos(angle) * 0.3 * dt) * damp(0.98, dt);
-    clone.vy += GRAVITY * dt;
-    clone.x += clone.vx * dt;
-    clone.y += clone.vy * dt;
-    const r = CHASER_SIZE / 2;
-    if (clone.y >= game.height - r) {
-      clone.y = game.height - r;
-      clone.vy = -Math.abs(clone.vy) * 0.6;
-    }
-    if (clone.x <= r || clone.x >= game.width - r) {
-      clone.vx *= -0.8;
-      clone.x = clamp(clone.x, r, game.width - r);
-    }
+    stepClone(game, clone, dt, now);
     if (Math.hypot(c.x - clone.x, c.y - clone.y) < (CHASER_SIZE + CURSOR_SIZE) / 2) caught = true;
   }
   return caught;
@@ -445,6 +598,19 @@ const updateWaves = (game, dt, now) => {
 };
 
 const updateCosmetics = (game, dt, now) => {
+  const n = game.ninja;
+  const targetScale = isActive(game, 'GROW') ? 1.8 : 1;
+  n.scale = isActive(game, 'CLONE') ? 1 : (n.scale || 1) + (targetScale - (n.scale || 1)) * (1 - damp(0.8, dt));
+
+  // Afterimages while the ninja moves at ability speed (never while clones could be told apart by them)
+  const fast = isActive(game, 'DASH') || isActive(game, 'SUPER_JUMP') || (!game.clones.length && Math.hypot(n.vx, n.vy) > 18);
+  if (!game.over && fast && now - game.lastAfterimageAt > 30) {
+    game.lastAfterimageAt = now;
+    game.afterimages.push({ id: uid(), x: n.x, y: n.y, vx: n.vx, vy: n.vy, onSurface: n.onSurface, scale: n.scale, color: ABILITIES[game.ability?.name]?.glow || '#ef4444', createdAt: now });
+  }
+  game.afterimages = game.afterimages.filter((a) => now - a.createdAt < AFTERIMAGE_MS);
+  game.fx = game.fx.filter((f) => now - f.createdAt < f.duration);
+
   game.particles = game.particles.filter((p) => {
     p.life -= 0.015 * dt;
     p.x += p.vx * dt;
@@ -453,11 +619,14 @@ const updateCosmetics = (game, dt, now) => {
     p.vy *= damp(0.98, dt);
     return p.life > 0;
   });
-  const n = game.ninja;
-  if (!game.over && Math.hypot(n.vx, n.vy) > 3 && Math.random() < 0.3 * dt) {
-    game.trails.push({ id: uid(), x: n.x, y: n.y, size: ninjaSize(game), createdAt: now });
+  if (!game.over) {
+    for (const body of [n, ...game.clones]) {
+      if (Math.hypot(body.vx, body.vy) > 3 && Math.random() < 0.3 * dt) {
+        game.trails.push({ id: uid(), x: body.x, y: body.y, size: CHASER_SIZE * (body.scale || 1), createdAt: now });
+      }
+    }
   }
-  game.trails = game.trails.filter((t) => now - t.createdAt < 500).slice(-25);
+  game.trails = game.trails.filter((t) => now - t.createdAt < 500).slice(-60);
   game.lines = game.lines.filter((l) => now - l.createdAt < LINE_LIFETIME);
 };
 
@@ -505,6 +674,7 @@ export const stepGame = (game, dtMs, now) => {
   updateAbility(game, now);
   game.elapsed += dtMs;
   game.sweepFrom = { x: game.ninja.x, y: game.ninja.y };
+  const prevCursor = { x: game.cursor.x, y: game.cursor.y };
 
   if (game.role === 'ninja') {
     stepPlayerNinja(game, dt, now);
@@ -513,6 +683,12 @@ export const stepGame = (game, dtMs, now) => {
   } else {
     stepHumanCursor(game, dt, now);
     stepAiNinja(game, dt, now);
+  }
+
+  if (dt > 0) {
+    const k = 1 - damp(0.8, dt);
+    game.cursorVel.x += ((game.cursor.x - prevCursor.x) / dt - game.cursorVel.x) * k;
+    game.cursorVel.y += ((game.cursor.y - prevCursor.y) / dt - game.cursorVel.y) * k;
   }
 
   const cloneCaught = updateClones(game, dt, now);
@@ -535,7 +711,8 @@ export const resizeGame = (game, width, height) => {
     p.x *= sx;
     p.y *= sy;
   };
-  [game.ninja, game.cursor, ...game.clones, ...game.waves].forEach(scale);
+  [game.ninja, game.cursor, ...game.clones, ...game.waves, ...game.fx, ...game.afterimages, ...game.trails, ...game.particles].forEach(scale);
+  game.clones.forEach((c) => c.target && scale(c.target));
   if (game.pointer) scale(game.pointer);
   if (game.remoteNinja) scale(game.remoteNinja);
   if (game.remoteCursor) scale(game.remoteCursor);
@@ -555,10 +732,10 @@ export const ninjaSnapshot = (game, now) => {
   return {
     type: 'ninjaState',
     n: [n.x / w, n.y / h, n.vx / w, n.vy / h, n.onSurface],
-    a: game.ability ? [game.ability.name, Math.max(0, game.ability.endsAt - now)] : null,
+    a: game.ability ? [game.ability.name, Math.max(0, game.ability.endsAt - now), game.ability.id] : null,
     slow: Math.max(0, game.slowUntil - now),
     stun: Math.max(0, game.stunUntil - now),
-    cl: game.clones.map((c) => [c.x / w, c.y / h, now - c.createdAt]),
+    cl: game.clones.map((c) => [c.id, c.x / w, c.y / h, c.vx / w, c.vy / h, c.onSurface, now - c.createdAt]),
     wv: game.waves.map((v) => [v.x / w, v.y / h, v.radius / w, v.maxRadius / w]),
     t: game.elapsed,
   };
@@ -567,10 +744,27 @@ export const ninjaSnapshot = (game, now) => {
 export const applyNinjaSnapshot = (game, s, now) => {
   const { width: w, height: h } = game;
   game.remoteNinja = { x: s.n[0] * w, y: s.n[1] * h, vx: s.n[2] * w, vy: s.n[3] * h, onSurface: s.n[4] };
-  game.ability = s.a ? { name: s.a[0], endsAt: now + s.a[1] } : null;
+  const prevId = game.ability?.id;
+  game.ability = s.a ? { name: s.a[0], endsAt: now + s.a[1], id: s.a[2] } : null;
+  const started = game.ability && game.ability.id !== prevId && ABILITIES[game.ability.name] ? game.ability.name : null;
+  if (started === 'TELEPORT') {
+    spawnFx(game, { type: 'portal', x: game.ninja.x, y: game.ninja.y, size: 110, color: ABILITIES.TELEPORT.glow, duration: 600 }, now);
+    abilityFx(game, started, now, game.remoteNinja);
+  } else if (started) {
+    abilityFx(game, started, now);
+  }
   game.slowUntil = s.slow ? now + s.slow : 0;
   game.stunUntil = s.stun ? now + s.stun : 0;
-  game.clones = s.cl.map(([x, y, age], i) => ({ id: `c${i}`, x: x * w, y: y * h, vx: 0, vy: 0, createdAt: now - age }));
+  // Keep clone objects across snapshots so they glide instead of jumping 30 times a second
+  const previous = new Map(game.clones.map((c) => [c.id, c]));
+  game.clones = s.cl.map(([id, x, y, vx, vy, onSurface, age]) => {
+    const target = { x: x * w, y: y * h };
+    const clone = previous.get(id);
+    previous.delete(id);
+    if (!clone && started !== 'CLONE') smokeAt(game, target.x, target.y, now);
+    return { ...(clone || target), id, target, vx: vx * w, vy: vy * h, onSurface, scale: 1, createdAt: clone ? clone.createdAt : now - age };
+  });
+  previous.forEach((gone) => smokeAt(game, gone.x, gone.y, now));
   game.waves = s.wv.map(([x, y, r, max], i) => ({ id: `w${i}`, x: x * w, y: y * h, radius: r * w, maxRadius: max * w }));
   game.elapsed = s.t;
 };
