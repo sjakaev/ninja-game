@@ -9,6 +9,7 @@ const FRAME_MS = 1000 / 60;
 const CATCH_GRACE_MS = 1000;
 const MAX_PARTICLES = 200;
 const AFTERIMAGE_MS = 260;
+const TRAIL_MS = 220; // how far back the motion trail reaches
 const AI_CURSOR_TOP = 80;
 const AI_ABILITIES = Object.keys(ABILITIES);
 
@@ -44,9 +45,8 @@ export const createGame = ({ width, height, mode, role, now, pointer = null, dif
   clones: [],
   waves: [],
   particles: [],
-  trails: [],
   lines: [],
-  fx: [], // short-lived visual effects: rings, smoke, portals, labels...
+  fx: [], // short-lived visual effects: rings, smoke, portals...
   afterimages: [],
   lastAfterimageAt: 0,
   shakeUntil: 0,
@@ -83,7 +83,6 @@ const smokeAt = (game, x, y, now, size = 70) => {
 export const abilityFx = (game, name, now, at = game.ninja) => {
   const def = ABILITIES[name];
   const { x, y } = at;
-  if (name !== 'CLONE') spawnFx(game, { type: 'label', x, y: y - 50, text: `${def.emoji} ${def.name}`, color: def.glow, duration: 900 }, now);
   switch (name) {
     case 'SUPER_JUMP':
       spawnFx(game, { type: 'ring', x, y: y + 18, size: 140, color: def.glow, duration: 500, flat: true }, now);
@@ -602,8 +601,8 @@ const updateCosmetics = (game, dt, now) => {
   const targetScale = isActive(game, 'GROW') ? 1.8 : 1;
   n.scale = isActive(game, 'CLONE') ? 1 : (n.scale || 1) + (targetScale - (n.scale || 1)) * (1 - damp(0.8, dt));
 
-  // Afterimages while the ninja moves at ability speed (never while clones could be told apart by them)
-  const fast = isActive(game, 'DASH') || isActive(game, 'SUPER_JUMP') || (!game.clones.length && Math.hypot(n.vx, n.vy) > 18);
+  // Afterimages only during Dash and Super jump, so they always mean the same thing
+  const fast = isActive(game, 'DASH') || isActive(game, 'SUPER_JUMP');
   if (!game.over && fast && now - game.lastAfterimageAt > 30) {
     game.lastAfterimageAt = now;
     game.afterimages.push({ id: uid(), x: n.x, y: n.y, vx: n.vx, vy: n.vy, onSurface: n.onSurface, scale: n.scale, color: ABILITIES[game.ability?.name]?.glow || '#ef4444', createdAt: now });
@@ -619,14 +618,17 @@ const updateCosmetics = (game, dt, now) => {
     p.vy *= damp(0.98, dt);
     return p.life > 0;
   });
-  if (!game.over) {
-    for (const body of [n, ...game.clones]) {
-      if (Math.hypot(body.vx, body.vy) > 3 && Math.random() < 0.3 * dt) {
-        game.trails.push({ id: uid(), x: body.x, y: body.y, size: CHASER_SIZE * (body.scale || 1), createdAt: now });
-      }
-    }
+  // Motion trail: every body records its recent path every frame; the trail's strength follows
+  // speed smoothly, so it grows while running and fades out when stopping instead of flickering
+  for (const body of [n, ...game.clones]) {
+    body.trail = (body.trail || []).filter((p) => now - p.t < TRAIL_MS);
+    if (!game.over) body.trail.push({ x: body.x, y: body.y, t: now });
+    const speed = Math.hypot(body.x - (body.prevX ?? body.x), body.y - (body.prevY ?? body.y)) / Math.max(dt, 0.01);
+    body.prevX = body.x;
+    body.prevY = body.y;
+    const target = game.over ? 0 : clamp((speed - 1.5) / 5, 0, 1);
+    body.trailAlpha = (body.trailAlpha || 0) + (target - (body.trailAlpha || 0)) * (1 - damp(0.85, dt));
   }
-  game.trails = game.trails.filter((t) => now - t.createdAt < 500).slice(-60);
   game.lines = game.lines.filter((l) => now - l.createdAt < LINE_LIFETIME);
 };
 
@@ -711,7 +713,12 @@ export const resizeGame = (game, width, height) => {
     p.x *= sx;
     p.y *= sy;
   };
-  [game.ninja, game.cursor, ...game.clones, ...game.waves, ...game.fx, ...game.afterimages, ...game.trails, ...game.particles].forEach(scale);
+  [game.ninja, game.cursor, ...game.clones, ...game.waves, ...game.fx, ...game.afterimages, ...game.particles].forEach(scale);
+  [game.ninja, ...game.clones].forEach((b) => {
+    (b.trail || []).forEach(scale);
+    b.prevX = b.x;
+    b.prevY = b.y;
+  });
   game.clones.forEach((c) => c.target && scale(c.target));
   if (game.pointer) scale(game.pointer);
   if (game.remoteNinja) scale(game.remoteNinja);

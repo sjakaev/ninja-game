@@ -9,13 +9,6 @@ export const FxLayer = ({ fx }) =>
     if (f.type === 'flash') {
       return <div key={f.id} className="fx-flash absolute inset-0 pointer-events-none z-30" style={{ ...style, background: f.color }} />;
     }
-    if (f.type === 'label') {
-      return (
-        <div key={f.id} className="fx-label absolute pointer-events-none z-40 whitespace-nowrap font-bold text-lg" style={{ ...style, left: f.x, top: f.y }}>
-          {f.text}
-        </div>
-      );
-    }
     const box = { ...style, left: f.x - f.size / 2, top: f.y - f.size / 2, width: f.size, height: f.size };
     switch (f.type) {
       case 'ring':
@@ -42,6 +35,36 @@ export const FxLayer = ({ fx }) =>
         return null;
     }
   });
+
+// Tapered motion trail behind each running body: wide and bright near the body, thin and faint at the tail
+export const MotionTrails = ({ bodies }) => (
+  <svg className="absolute inset-0 w-full h-full pointer-events-none">
+    {bodies.map(({ key, trail, alpha, size, color }) => {
+      if (!trail || trail.length < 2 || alpha < 0.02) return null;
+      const last = trail.length - 1;
+      return (
+        <g key={key} style={{ filter: `drop-shadow(0 0 6px ${color})` }}>
+          {trail.slice(1).map((p, i) => {
+            const k = (i + 1) / last; // 0 at the tail, 1 at the body
+            return (
+              <line
+                key={i}
+                x1={trail[i].x}
+                y1={trail[i].y}
+                x2={p.x}
+                y2={p.y}
+                stroke={color}
+                strokeOpacity={alpha * k * 0.55}
+                strokeWidth={size * 0.5 * k}
+                strokeLinecap="round"
+              />
+            );
+          })}
+        </g>
+      );
+    })}
+  </svg>
+);
 
 // Fading copies of the ninja left behind during Dash / Super jump
 export const Afterimages = ({ items, now, animTime }) =>

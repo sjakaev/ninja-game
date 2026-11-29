@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import AnimatedChaser from './components/AnimatedChaser';
-import { Afterimages, FxLayer, GrowAura, MagnetBeam, TimeSlowOverlay } from './components/Effects';
+import { Afterimages, FxLayer, GrowAura, MagnetBeam, MotionTrails, TimeSlowOverlay } from './components/Effects';
 import {
   ABILITIES, ABILITY_KEYS, APP_VERSION, CHASER_SIZE, CLONE_LIFETIME, CURSOR_SIZE, DIFFICULTIES,
   DIFFICULTY_KEYS, KEY_BINDINGS, LINE_LIFETIME, LINE_THICKNESS, NET_SEND_INTERVAL,
@@ -926,22 +926,16 @@ export default function NinjaGame() {
           }}
         />
 
-        {game.trails.map((t) => {
-          const life = 1 - (now - t.createdAt) / 500;
-          return (
-            <div
-              key={t.id}
-              className="absolute rounded-full pointer-events-none"
-              style={{
-                left: t.x - t.size / 3,
-                top: t.y - t.size / 3,
-                width: t.size / 1.5,
-                height: t.size / 1.5,
-                background: `radial-gradient(circle, rgba(239, 68, 68, ${life * 0.6}) 0%, transparent 70%)`,
-              }}
-            />
-          );
-        })}
+        <MotionTrails
+          bodies={[game.ninja, ...game.clones].map((b, i) => ({
+            key: i === 0 ? 'ninja' : b.id,
+            trail: b.trail,
+            alpha: b.trailAlpha || 0,
+            size: CHASER_SIZE * (b.scale || 1),
+            // Clones keep the ninja's colour for the cursor player, pink for the ninja player
+            color: i > 0 && isNinja ? '#ec4899' : '#ef4444',
+          }))}
+        />
 
         {game.particles.map((p) => (
           <div

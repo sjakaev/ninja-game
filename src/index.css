@@ -129,8 +129,7 @@ input:focus {
 .fx-portal,
 .fx-clock,
 .fx-burst,
-.fx-flash,
-.fx-label {
+.fx-flash {
   animation-duration: var(--fx-duration);
   animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
   animation-fill-mode: forwards;
@@ -186,18 +185,6 @@ input:focus {
 
 .fx-flash { animation-name: fx-fade; }
 
-.fx-label {
-  color: #fff;
-  text-shadow: 0 0 10px var(--fx-color), 0 0 20px var(--fx-color), 0 2px 0 rgba(0, 0, 0, 0.6);
-  transform: translate(-50%, 0);
-  animation-name: fx-label;
-}
-@keyframes fx-label {
-  from { transform: translate(-50%, 10px) scale(0.6); opacity: 0; }
-  20% { transform: translate(-50%, 0) scale(1.15); opacity: 1; }
-  70% { opacity: 1; }
-  to { transform: translate(-50%, -40px) scale(1); opacity: 0; }
-}
 
 .fx-clock {
   border: 3px solid var(--fx-color);
