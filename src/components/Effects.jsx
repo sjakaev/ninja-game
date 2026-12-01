@@ -43,7 +43,7 @@ export const MotionTrails = ({ bodies }) => (
       if (!trail || trail.length < 2 || alpha < 0.02) return null;
       const last = trail.length - 1;
       return (
-        <g key={key} style={{ filter: `drop-shadow(0 0 6px ${color})` }}>
+        <g key={key}>
           {trail.slice(1).map((p, i) => {
             const k = (i + 1) / last; // 0 at the tail, 1 at the body
             return (
@@ -71,7 +71,7 @@ export const Afterimages = ({ items, now, animTime }) =>
   items.map((a) => {
     const life = 1 - (now - a.createdAt) / 260;
     return (
-      <div key={a.id} className="absolute inset-0 pointer-events-none" style={{ filter: `drop-shadow(0 0 6px ${a.color})` }}>
+      <div key={a.id} className="absolute inset-0 pointer-events-none">
         <AnimatedChaser
           x={a.x}
           y={a.y}

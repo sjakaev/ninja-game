@@ -394,20 +394,31 @@ const stepAiNinja = (game, dt, now) => {
 };
 
 // Ninja controlled by the other player: follow the latest network position
-const stepRemoteNinja = (game, dt) => {
+// How far ahead (in 60 Hz frames) to extrapolate a remote body from its last packet. Covers the
+// time since the packet arrived plus a few ms; capped so a stalled stream does not fly away.
+const lookahead = (recvAt, now, maxMs) => Math.min(now - recvAt + 8, maxMs) / FRAME_MS;
+
+// Moves a drawn body towards where the remote one is now (dead reckoning from position + velocity)
+const followRemote = (game, body, target, vx, vy, ahead, dt, r) => {
+  const k = 1 - damp(0.4, dt);
+  const tx = clamp(target.x + vx * ahead, r, game.width - r);
+  const ty = clamp(target.y + vy * ahead, r, game.height - r);
+  body.x += (tx - body.x) * k;
+  body.y += (ty - body.y) * k;
+};
+
+// Ninja controlled by the other player
+const stepRemoteNinja = (game, dt, now) => {
   const target = game.remoteNinja;
   if (!target) return;
   const n = game.ninja;
-  const k = 1 - damp(0.65, dt);
-  n.x += (target.x - n.x) * k;
-  n.y += (target.y - n.y) * k;
+  const ahead = lookahead(target.recvAt ?? now, now, 66);
+  followRemote(game, n, target, target.vx, target.vy, ahead, dt, ninjaSize(game) / 2);
   n.vx = target.vx;
   n.vy = target.vy;
   n.onSurface = target.onSurface;
   for (const clone of game.clones) {
-    if (!clone.target) continue;
-    clone.x += (clone.target.x - clone.x) * k;
-    clone.y += (clone.target.y - clone.y) * k;
+    if (clone.target) followRemote(game, clone, clone.target, clone.vx, clone.vy, ahead, dt, CHASER_SIZE / 2);
   }
 };
 
@@ -515,12 +526,16 @@ export const stepHumanCursor = (game, dt, now) => {
   clampCursor(game, c);
 };
 
-const stepRemoteCursor = (game, dt) => {
+// Cursor of the other player. It arrives every frame, so follow it tightly; the catch check uses
+// this position, so lag here would mean unfair "it never touched me" catches
+const stepRemoteCursor = (game, dt, now) => {
   const target = game.remoteCursor;
   if (!target) return;
-  const k = 1 - damp(0.6, dt);
-  game.cursor.x += (target.x - game.cursor.x) * k;
-  game.cursor.y += (target.y - game.cursor.y) * k;
+  const ahead = lookahead(target.recvAt ?? now, now, 50);
+  const k = 1 - damp(0.2, dt);
+  game.cursor.x += (target.x + (target.vx || 0) * ahead - game.cursor.x) * k;
+  game.cursor.y += (target.y + (target.vy || 0) * ahead - game.cursor.y) * k;
+  clampCursor(game, game.cursor);
 };
 
 // ---------- Effects ----------
@@ -603,7 +618,7 @@ const updateCosmetics = (game, dt, now) => {
 
   // Afterimages only during Dash and Super jump, so they always mean the same thing
   const fast = isActive(game, 'DASH') || isActive(game, 'SUPER_JUMP');
-  if (!game.over && fast && now - game.lastAfterimageAt > 30) {
+  if (!game.over && fast && now - game.lastAfterimageAt > 55) {
     game.lastAfterimageAt = now;
     game.afterimages.push({ id: uid(), x: n.x, y: n.y, vx: n.vx, vy: n.vy, onSurface: n.onSurface, scale: n.scale, color: ABILITIES[game.ability?.name]?.glow || '#ef4444', createdAt: now });
   }
@@ -649,6 +664,14 @@ const isCaught = (game) => {
   return Math.hypot(c.x - (from.x + t * dx), c.y - (from.y + t * dy)) < (ninjaSize(game) + CURSOR_SIZE) / 2;
 };
 
+// Smoothed cursor velocity in px per 60 Hz frame (AI prediction and network extrapolation)
+const trackCursorVelocity = (game, prev, dt) => {
+  if (dt <= 0) return;
+  const k = 1 - damp(0.8, dt);
+  game.cursorVel.x += ((game.cursor.x - prev.x) / dt - game.cursorVel.x) * k;
+  game.cursorVel.y += ((game.cursor.y - prev.y) / dt - game.cursorVel.y) * k;
+};
+
 // ---------- Main step ----------
 
 /**
@@ -667,8 +690,10 @@ export const stepGame = (game, dtMs, now) => {
 
   if (game.mode === 'multi' && game.role === 'cursor') {
     // The ninja's machine owns the match: ability, clones, waves and time come from its snapshots
-    stepRemoteNinja(game, dt);
+    stepRemoteNinja(game, dt, now);
+    const prevCursor = { x: game.cursor.x, y: game.cursor.y };
     stepHumanCursor(game, dt, now);
+    trackCursorVelocity(game, prevCursor, dt); // sent to the ninja for extrapolation
     updateCosmetics(game, dt, now);
     return false;
   }
@@ -681,17 +706,13 @@ export const stepGame = (game, dtMs, now) => {
   if (game.role === 'ninja') {
     stepPlayerNinja(game, dt, now);
     if (game.mode === 'single') stepAiCursor(game, dt, now);
-    else stepRemoteCursor(game, dt);
+    else stepRemoteCursor(game, dt, now);
   } else {
     stepHumanCursor(game, dt, now);
     stepAiNinja(game, dt, now);
   }
 
-  if (dt > 0) {
-    const k = 1 - damp(0.8, dt);
-    game.cursorVel.x += ((game.cursor.x - prevCursor.x) / dt - game.cursorVel.x) * k;
-    game.cursorVel.y += ((game.cursor.y - prevCursor.y) / dt - game.cursorVel.y) * k;
-  }
+  trackCursorVelocity(game, prevCursor, dt);
 
   const cloneCaught = updateClones(game, dt, now);
   updateWaves(game, dt, now);
@@ -750,7 +771,7 @@ export const ninjaSnapshot = (game, now) => {
 
 export const applyNinjaSnapshot = (game, s, now) => {
   const { width: w, height: h } = game;
-  game.remoteNinja = { x: s.n[0] * w, y: s.n[1] * h, vx: s.n[2] * w, vy: s.n[3] * h, onSurface: s.n[4] };
+  game.remoteNinja = { x: s.n[0] * w, y: s.n[1] * h, vx: s.n[2] * w, vy: s.n[3] * h, onSurface: s.n[4], recvAt: now };
   const prevId = game.ability?.id;
   game.ability = s.a ? { name: s.a[0], endsAt: now + s.a[1], id: s.a[2] } : null;
   const started = game.ability && game.ability.id !== prevId && ABILITIES[game.ability.name] ? game.ability.name : null;

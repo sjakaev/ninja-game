@@ -172,3 +172,38 @@ export const joinRoom = (code, { onOpen, onError }) => {
     },
   };
 };
+
+// Positions are sent ~30-60 times a second. On PeerJS's reliable, ordered channel one lost packet
+// holds back every later message (head-of-line blocking) and the opponent freezes, then jumps.
+// Fresh state makes old state worthless, so it goes over an extra unordered channel without
+// retransmits, created on the same connection by both players (pre-negotiated id, no signalling).
+const STATE_CHANNEL_ID = 100;
+
+export const openStateChannel = (conn, onMessage) => {
+  let channel = null;
+  try {
+    channel = conn.peerConnection.createDataChannel('state', {
+      negotiated: true, id: STATE_CHANNEL_ID, ordered: false, maxRetransmits: 0,
+    });
+    channel.onmessage = (e) => {
+      try {
+        onMessage(JSON.parse(e.data));
+      } catch {
+        // ignore malformed packets
+      }
+    };
+  } catch {
+    channel = null; // fall back to the reliable channel
+  }
+  let seq = 0;
+  return {
+    send(msg) {
+      const packet = { ...msg, s: ++seq };
+      if (channel?.readyState === 'open') channel.send(JSON.stringify(packet));
+      else if (conn.open) conn.send(packet);
+    },
+    close() {
+      channel?.close();
+    },
+  };
+};

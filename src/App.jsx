@@ -9,7 +9,7 @@ import {
   abilityReadyAt, activateAbility, addLine, applyNinjaSnapshot, canUseAbility, clampCursor, createGame,
   ninjaSnapshot, resizeGame, spawnParticles, stepGame,
 } from './game/engine';
-import { hostRoom, joinRoom, normalizeRoomCode } from './game/network';
+import { hostRoom, joinRoom, normalizeRoomCode, openStateChannel } from './game/network';
 
 // ---------- Helpers ----------
 
@@ -37,6 +37,7 @@ const isTouchDevice = () => window.matchMedia?.('(pointer: coarse)').matches ?? 
 
 const actionForKey = (code) => Object.keys(KEY_BINDINGS).find((action) => KEY_BINDINGS[action].includes(code));
 const HEARTBEAT_MS = 1000;
+const CURSOR_SEND_INTERVAL = 15;
 const CONNECTION_TIMEOUT_MS = 15000;
 
 // Records from before difficulty levels count as "normal"
@@ -142,6 +143,8 @@ export default function NinjaGame() {
   const lastPointerRef = useRef(null);
   const drawingRef = useRef(null); // last point of the line being drawn
   const lastSendRef = useRef(0);
+  const stateChannelRef = useRef(null); // unordered channel for positions
+  const lastStateSeqRef = useRef(0);
   const touch = useRef(isTouchDevice()).current;
   const reduceMotion = useRef(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false).current;
 
@@ -166,6 +169,8 @@ export default function NinjaGame() {
       }
     }
     conn?.close();
+    stateChannelRef.current?.close();
+    stateChannelRef.current = null;
     sessionRef.current?.destroy();
     sessionRef.current = null;
   }, []);
@@ -211,10 +216,14 @@ export default function NinjaGame() {
     gameRef.current = null;
     drawingRef.current = null;
     let lastReceived = performance.now();
-    conn.on('data', (msg) => {
+    const receive = (msg) => {
       lastReceived = performance.now();
       if (connRef.current === conn) onMessageRef.current(msg);
-    });
+    };
+    conn.on('data', receive);
+    stateChannelRef.current?.close();
+    stateChannelRef.current = openStateChannel(conn, receive);
+    lastStateSeqRef.current = 0;
     // Heartbeat: notice an opponent that vanished without closing the connection
     const heartbeat = setInterval(() => {
       if (connRef.current !== conn) {
@@ -276,10 +285,14 @@ export default function NinjaGame() {
         if (!isHost && !gameRef.current) startMatch(msg.role, 'multi');
         break;
       case 'ninjaState':
-        if (g?.role === 'cursor' && !g.over) applyNinjaSnapshot(g, msg, now);
-        break;
       case 'cursorState':
-        if (g?.role === 'ninja') g.remoteCursor = { x: msg.x * g.width, y: msg.y * g.height };
+        // Unordered delivery: an older position must never overwrite a newer one
+        if (msg.s <= lastStateSeqRef.current) break;
+        lastStateSeqRef.current = msg.s;
+        if (msg.type === 'ninjaState' && g?.role === 'cursor' && !g.over) applyNinjaSnapshot(g, msg, now);
+        if (msg.type === 'cursorState' && g?.role === 'ninja') {
+          g.remoteCursor = { x: msg.x * g.width, y: msg.y * g.height, vx: msg.vx * g.width, vy: msg.vy * g.height, recvAt: now };
+        }
         break;
       case 'line':
         if (g?.role === 'ninja') {
@@ -420,10 +433,20 @@ export default function NinjaGame() {
         else send({ type: 'gameOver', t: g.elapsed });
       }
 
-      if (g.mode === 'multi' && !g.over && now - lastSendRef.current > NET_SEND_INTERVAL) {
-        lastSendRef.current = now;
-        if (g.role === 'ninja') send(ninjaSnapshot(g, now));
-        else send({ type: 'cursorState', x: g.cursor.x / g.width, y: g.cursor.y / g.height });
+      // The cursor is light and latency-critical, so it goes every frame; the ninja ~30 times a second
+      const interval = g.role === 'cursor' ? CURSOR_SEND_INTERVAL : NET_SEND_INTERVAL;
+      if (g.mode === 'multi' && !g.over && stateChannelRef.current && now - lastSendRef.current >= interval) {
+        lastSendRef.current = Math.max(lastSendRef.current + interval, now - interval);
+        if (g.role === 'ninja') stateChannelRef.current.send(ninjaSnapshot(g, now));
+        else {
+          stateChannelRef.current.send({
+            type: 'cursorState',
+            x: g.cursor.x / g.width,
+            y: g.cursor.y / g.height,
+            vx: g.cursorVel.x / g.width,
+            vy: g.cursorVel.y / g.height,
+          });
+        }
       }
 
       setFrame((f) => f + 1);
@@ -937,19 +960,17 @@ export default function NinjaGame() {
           }))}
         />
 
+        {/* Particles: a soft radial gradient instead of box-shadow/blur, moved with transform (no layout, cheap paint) */}
         {game.particles.map((p) => (
           <div
             key={p.id}
-            className="absolute rounded-full pointer-events-none"
+            className="absolute left-0 top-0 rounded-full pointer-events-none"
             style={{
-              left: p.x - p.size / 2,
-              top: p.y - p.size / 2,
-              width: p.size,
-              height: p.size,
-              backgroundColor: p.color,
+              width: p.size * 2,
+              height: p.size * 2,
+              transform: `translate(${p.x - p.size}px, ${p.y - p.size}px)`,
+              background: `radial-gradient(circle, ${p.color} 0%, ${p.color} 35%, transparent 70%)`,
               opacity: p.life * (p.soft ? 0.5 : 0.9),
-              boxShadow: p.soft ? 'none' : `0 0 ${p.size * 2}px ${p.color}`,
-              filter: p.soft ? 'blur(2px)' : 'none',
             }}
           />
         ))}
@@ -974,18 +995,12 @@ export default function NinjaGame() {
         <svg className="absolute inset-0 w-full h-full pointer-events-none z-10">
           {game.lines.map((line) => {
             const opacity = Math.max(0, 1 - (now - line.createdAt) / LINE_LIFETIME);
+            // Glow is a wide translucent stroke underneath: much cheaper than a drop-shadow filter per segment
             return (
-              <line
-                key={line.id}
-                x1={line.x1}
-                y1={line.y1}
-                x2={line.x2}
-                y2={line.y2}
-                stroke={`rgba(34, 211, 238, ${opacity})`}
-                strokeWidth={LINE_THICKNESS}
-                strokeLinecap="round"
-                style={{ filter: `drop-shadow(0 0 ${8 * opacity}px rgba(34, 211, 238, 0.8))` }}
-              />
+              <g key={line.id} stroke="rgb(34, 211, 238)" strokeLinecap="round">
+                <line x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} strokeOpacity={opacity * 0.25} strokeWidth={LINE_THICKNESS * 2.5} />
+                <line x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} strokeOpacity={opacity} strokeWidth={LINE_THICKNESS} />
+              </g>
             );
           })}
         </svg>

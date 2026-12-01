@@ -152,8 +152,7 @@ input:focus {
 @keyframes fx-implode { from { transform: scale(1) rotate(0deg); opacity: 0; } 30% { opacity: 1; } to { transform: scale(0.05) rotate(240deg); opacity: 0.2; } }
 
 .fx-smoke {
-  background: radial-gradient(circle, rgba(226, 232, 240, 0.95) 0%, rgba(148, 163, 184, 0.7) 45%, transparent 72%);
-  filter: blur(3px);
+  background: radial-gradient(circle, rgba(226, 232, 240, 0.95) 0%, rgba(148, 163, 184, 0.7) 40%, rgba(148, 163, 184, 0.25) 60%, transparent 75%);
   animation-name: fx-smoke;
 }
 @keyframes fx-smoke { from { transform: scale(0.3); opacity: 1; } 40% { opacity: 0.95; } to { transform: scale(1.7); opacity: 0; } }
