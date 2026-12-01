@@ -38,6 +38,8 @@ const isTouchDevice = () => window.matchMedia?.('(pointer: coarse)').matches ?? 
 const actionForKey = (code) => Object.keys(KEY_BINDINGS).find((action) => KEY_BINDINGS[action].includes(code));
 const HEARTBEAT_MS = 1000;
 const CURSOR_SEND_INTERVAL = 15;
+// One-way delay used for prediction: half the ping, capped so a bad link does not overshoot wildly
+const netDelayFromRtt = (rtt) => Math.min(rtt / 2, 60);
 const CONNECTION_TIMEOUT_MS = 15000;
 
 // Records from before difficulty levels count as "normal"
@@ -145,6 +147,8 @@ export default function NinjaGame() {
   const lastSendRef = useRef(0);
   const stateChannelRef = useRef(null); // unordered channel for positions
   const lastStateSeqRef = useRef(0);
+  const rttRef = useRef(null); // smoothed round-trip time in ms
+  const [netInfo, setNetInfo] = useState(null); // { ping, relay } for the HUD
   const touch = useRef(isTouchDevice()).current;
   const reduceMotion = useRef(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false).current;
 
@@ -198,6 +202,7 @@ export default function NinjaGame() {
       now: performance.now(),
       pointer: matchRole === 'cursor' ? lastPointerRef.current : null,
     });
+    if (mode === 'multi' && rttRef.current != null) gameRef.current.netDelay = netDelayFromRtt(rttRef.current);
     drawingRef.current = null;
     setRole(matchRole);
     setRequestedRole(null);
@@ -225,12 +230,32 @@ export default function NinjaGame() {
     stateChannelRef.current = openStateChannel(conn, receive);
     lastStateSeqRef.current = 0;
     // Heartbeat: notice an opponent that vanished without closing the connection
+    rttRef.current = null;
+    setNetInfo(null);
+    let relay = null;
     const heartbeat = setInterval(() => {
       if (connRef.current !== conn) {
         clearInterval(heartbeat);
         return;
       }
-      if (conn.open) conn.send({ type: 'ping' });
+      // Ping on the fast channel measures the latency positions actually see
+      stateChannelRef.current?.send({ type: 'ping', t: performance.now() });
+      // Is the route direct or through the TURN relay?
+      conn.peerConnection?.getStats().then((stats) => {
+        let pair = null;
+        stats.forEach((r) => {
+          if (r.type === 'transport' && r.selectedCandidatePairId) pair = stats.get(r.selectedCandidatePairId);
+        });
+        // Firefox has no transport.selectedCandidatePairId; it marks the pair itself
+        if (!pair) {
+          stats.forEach((r) => {
+            if (r.type === 'candidate-pair' && (r.selected || (r.nominated && r.state === 'succeeded'))) pair = r;
+          });
+        }
+        const local = pair && stats.get(pair.localCandidateId);
+        if (local) relay = local.candidateType === 'relay';
+        if (rttRef.current != null && connRef.current === conn) setNetInfo({ ping: Math.round(rttRef.current), relay });
+      }).catch(() => {});
       if (performance.now() - lastReceived > CONNECTION_TIMEOUT_MS) {
         clearInterval(heartbeat);
         onMessageRef.current({ type: 'bye', lost: true });
@@ -284,6 +309,19 @@ export default function NinjaGame() {
       case 'roleAssign':
         if (!isHost && !gameRef.current) startMatch(msg.role, 'multi');
         break;
+      case 'ping':
+        stateChannelRef.current?.send({ type: 'pong', t: msg.t });
+        break;
+      case 'pong': {
+        const rtt = now - msg.t;
+        if (rtt >= 0 && rtt < 5000) {
+          // Clamp spikes so one slow ping does not throw prediction off for seconds
+          const sample = rttRef.current == null ? rtt : Math.min(rtt, rttRef.current * 2 + 30);
+          rttRef.current = rttRef.current == null ? sample : rttRef.current * 0.7 + sample * 0.3;
+          if (g) g.netDelay = netDelayFromRtt(rttRef.current);
+        }
+        break;
+      }
       case 'ninjaState':
       case 'cursorState':
         // Unordered delivery: an older position must never overwrite a newer one
@@ -919,6 +957,15 @@ export default function NinjaGame() {
         {stunned && <div className="bg-indigo-600 px-3 py-1.5 rounded-full text-white font-bold text-sm">💫 ОГЛУШЁН</div>}
         {!isSingle && (
           <div className="bg-purple-600/80 px-3 py-1.5 rounded-full text-white text-sm">vs <span className="font-bold">{opponentName}</span></div>
+        )}
+        {!isSingle && netInfo && (
+          <div
+            className="bg-black/70 border border-slate-600 px-3 py-1.5 rounded-full text-sm tabular-nums"
+            title={netInfo.relay ? 'Соединение идёт через TURN-сервер' : 'Прямое соединение между игроками'}
+          >
+            <span className={netInfo.ping < 80 ? 'text-green-400' : netInfo.ping < 160 ? 'text-yellow-400' : 'text-red-400'}>📶 {netInfo.ping} мс</span>
+            {netInfo.relay != null && <span className="text-gray-400"> · {netInfo.relay ? 'через сервер' : 'напрямую'}</span>}
+          </div>
         )}
       </div>
 

@@ -35,6 +35,7 @@ export const createGame = ({ width, height, mode, role, now, pointer = null, dif
   cursorOffset: { x: 0, y: 0 }, // displacement of a human cursor caused by pulls
   remoteNinja: null,
   remoteCursor: null,
+  netDelay: 8, // estimated one-way network delay in ms (half the ping), updated by the app
   keys: {},
   ability: null, // { name, endsAt }
   cooldowns: {}, // name -> timestamp when fully recharged
@@ -394,9 +395,14 @@ const stepAiNinja = (game, dt, now) => {
 };
 
 // Ninja controlled by the other player: follow the latest network position
-// How far ahead (in 60 Hz frames) to extrapolate a remote body from its last packet. Covers the
-// time since the packet arrived plus a few ms; capped so a stalled stream does not fly away.
-const lookahead = (recvAt, now, maxMs) => Math.min(now - recvAt + 8, maxMs) / FRAME_MS;
+// How far ahead (in 60 Hz frames) to extrapolate a remote body from its last packet: the time the
+// packet spent on the network (half the measured ping) plus the time since it arrived. Capped so a
+// stalled stream does not send the body flying.
+// The ninja gets more lookahead (smooth display); the cursor less, because catches are judged on it
+const NINJA_LOOKAHEAD_MS = 100;
+const CURSOR_LOOKAHEAD_MS = 50;
+const lookahead = (game, recvAt, now, maxMs) => Math.min(now - recvAt + game.netDelay, maxMs) / FRAME_MS;
+const round = (v) => Math.round(v * 1e4) / 1e4; // ~0.1 px precision, keeps packets small
 
 // Moves a drawn body towards where the remote one is now (dead reckoning from position + velocity)
 const followRemote = (game, body, target, vx, vy, ahead, dt, r) => {
@@ -412,13 +418,14 @@ const stepRemoteNinja = (game, dt, now) => {
   const target = game.remoteNinja;
   if (!target) return;
   const n = game.ninja;
-  const ahead = lookahead(target.recvAt ?? now, now, 66);
-  followRemote(game, n, target, target.vx, target.vy, ahead, dt, ninjaSize(game) / 2);
+  const ahead = lookahead(game, target.recvAt ?? now, now, NINJA_LOOKAHEAD_MS);
+  // Bodies standing on something do not keep moving vertically (no sinking or floating on landings)
+  followRemote(game, n, target, target.vx, target.onSurface ? 0 : target.vy, ahead, dt, ninjaSize(game) / 2);
   n.vx = target.vx;
   n.vy = target.vy;
   n.onSurface = target.onSurface;
   for (const clone of game.clones) {
-    if (clone.target) followRemote(game, clone, clone.target, clone.vx, clone.vy, ahead, dt, CHASER_SIZE / 2);
+    if (clone.target) followRemote(game, clone, clone.target, clone.vx, clone.onSurface ? 0 : clone.vy, ahead, dt, CHASER_SIZE / 2);
   }
 };
 
@@ -531,7 +538,7 @@ export const stepHumanCursor = (game, dt, now) => {
 const stepRemoteCursor = (game, dt, now) => {
   const target = game.remoteCursor;
   if (!target) return;
-  const ahead = lookahead(target.recvAt ?? now, now, 50);
+  const ahead = lookahead(game, target.recvAt ?? now, now, CURSOR_LOOKAHEAD_MS);
   const k = 1 - damp(0.2, dt);
   game.cursor.x += (target.x + (target.vx || 0) * ahead - game.cursor.x) * k;
   game.cursor.y += (target.y + (target.vy || 0) * ahead - game.cursor.y) * k;
@@ -759,13 +766,13 @@ export const ninjaSnapshot = (game, now) => {
   const { width: w, height: h, ninja: n } = game;
   return {
     type: 'ninjaState',
-    n: [n.x / w, n.y / h, n.vx / w, n.vy / h, n.onSurface],
-    a: game.ability ? [game.ability.name, Math.max(0, game.ability.endsAt - now), game.ability.id] : null,
-    slow: Math.max(0, game.slowUntil - now),
-    stun: Math.max(0, game.stunUntil - now),
-    cl: game.clones.map((c) => [c.id, c.x / w, c.y / h, c.vx / w, c.vy / h, c.onSurface, now - c.createdAt]),
-    wv: game.waves.map((v) => [v.x / w, v.y / h, v.radius / w, v.maxRadius / w]),
-    t: game.elapsed,
+    n: [round(n.x / w), round(n.y / h), round(n.vx / w), round(n.vy / h), n.onSurface],
+    a: game.ability ? [game.ability.name, Math.round(Math.max(0, game.ability.endsAt - now)), game.ability.id] : null,
+    slow: Math.round(Math.max(0, game.slowUntil - now)),
+    stun: Math.round(Math.max(0, game.stunUntil - now)),
+    cl: game.clones.map((c) => [c.id, round(c.x / w), round(c.y / h), round(c.vx / w), round(c.vy / h), c.onSurface, Math.round(now - c.createdAt)]),
+    wv: game.waves.map((v) => [round(v.x / w), round(v.y / h), round(v.radius / w), round(v.maxRadius / w)]),
+    t: Math.round(game.elapsed),
   };
 };
 
