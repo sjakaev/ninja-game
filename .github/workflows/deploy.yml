@@ -28,6 +28,11 @@ jobs:
 
       - name: Build
         run: npm run build
+        env:
+          # Optional TURN relay for players behind strict NATs (repository secrets)
+          VITE_TURN_URLS: ${{ secrets.TURN_URLS }}
+          VITE_TURN_USERNAME: ${{ secrets.TURN_USERNAME }}
+          VITE_TURN_CREDENTIAL: ${{ secrets.TURN_CREDENTIAL }}
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

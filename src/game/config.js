@@ -1,4 +1,4 @@
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.1.1';
 
 export const GRAVITY = 0.6;
 export const CHASER_SIZE = 45;

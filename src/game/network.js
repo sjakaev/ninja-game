@@ -5,15 +5,27 @@ const PEER_PREFIX = 'ninja-chase-';
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I look-alikes
 const MAX_ATTEMPTS = 3;
 
-// STUN for direct connections, TURN relay as a fallback when NAT blocks peer-to-peer
+// STUN finds a direct route between the players. When a NAT blocks it (mobile internet, office
+// networks, many ISPs) only a TURN relay helps; its credentials come from the build environment
+// (see README → "TURN-сервер"), so they are not hard-coded and can be rotated.
+const env = import.meta.env;
+const TURN_SERVERS = env.VITE_TURN_URLS
+  ? [{
+      urls: env.VITE_TURN_URLS.split(',').map((url) => url.trim()).filter(Boolean),
+      username: env.VITE_TURN_USERNAME,
+      credential: env.VITE_TURN_CREDENTIAL,
+    }]
+  : [];
+export const hasTurnServer = TURN_SERVERS.length > 0;
+
 const ICE_SERVERS = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-  { urls: 'stun:stun.relay.metered.ca:80' },
-  { urls: 'turn:global.relay.metered.ca:80', username: 'e8dd65b92f6799b2b8d0b994', credential: 'uUvwbnxPCXb/KPRi' },
-  { urls: 'turn:global.relay.metered.ca:443', username: 'e8dd65b92f6799b2b8d0b994', credential: 'uUvwbnxPCXb/KPRi' },
-  { urls: 'turn:global.relay.metered.ca:443?transport=tcp', username: 'e8dd65b92f6799b2b8d0b994', credential: 'uUvwbnxPCXb/KPRi' },
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  ...TURN_SERVERS,
 ];
+
+const DIRECT_CONNECTION_FAILED = hasTurnServer
+  ? 'Комната найдена, но соединиться не удалось даже через ретранслятор. Проверь интернет и попробуй ещё раз.'
+  : 'Комната найдена, но сеть одного из игроков не пускает прямое соединение (так бывает с мобильным интернетом и рабочими сетями). Попробуйте подключиться к одной Wi-Fi сети.';
 
 const PEER_OPTIONS = { debug: import.meta.env.DEV ? 1 : 0, config: { iceServers: ICE_SERVERS } };
 
@@ -116,7 +128,11 @@ export const joinRoom = (code, { onOpen, onError }) => {
     if (destroyed) return;
     const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
     current = conn;
-    timer = setTimeout(() => retry(conn, 'Не удалось подключиться: время ожидания истекло.'), 8000);
+    let iceStarted = false; // the host replied and both sides are trying network routes
+    timer = setTimeout(() => {
+      if (iceStarted && conn === current) fail(DIRECT_CONNECTION_FAILED);
+      else retry(conn, 'Не удалось подключиться: время ожидания истекло.');
+    }, 12000);
     conn.on('open', () => {
       if (destroyed || conn !== current) return;
       clearTimeout(timer);
@@ -124,7 +140,16 @@ export const joinRoom = (code, { onOpen, onError }) => {
       connected = true;
       onOpen(conn);
     });
-    conn.on('error', () => retry(conn, 'Не удалось подключиться к комнате.'));
+    conn.on('error', (err) => {
+      // PeerJS reports ICE failure as 'negotiation-failed' before the state event
+      if (err?.type === 'negotiation-failed' && conn === current) fail(DIRECT_CONNECTION_FAILED);
+      else retry(conn, 'Не удалось подключиться к комнате.');
+    });
+    // The host answered but no network route works: retrying will not help, so say why right away
+    conn.on('iceStateChanged', (state) => {
+      iceStarted = true;
+      if (state === 'failed' && conn === current) fail(DIRECT_CONNECTION_FAILED);
+    });
   };
 
   timer = setTimeout(() => fail('Сервер не отвечает. Попробуй ещё раз.'), 10000);
