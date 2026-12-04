@@ -1,159 +1,159 @@
 # 🥷 Ninja Chase
 
-Браузерная аркада «ниндзя против курсора». Один игрок — ниндзя, который бегает, прыгает по стенам и использует способности, чтобы поймать курсор. Другой — курсор, который убегает и рисует линии-препятствия. Играть можно одному против AI или вдвоём онлайн по ссылке.
+A browser arcade game: ninja versus cursor. One player is a ninja who runs, wall-jumps and uses abilities to catch the cursor. The other is the cursor, which runs away and draws walls to block the ninja. Play alone against the AI or online with a friend via a link.
 
-**[▶️ Играть онлайн](https://sjakaev.github.io/ninja-game/)**
+**[▶️ Play online](https://sjakaev.github.io/ninja-game/)**
 
-## Режимы
+## Modes
 
-| Режим | Как играть |
+| Mode | How it plays |
 |---|---|
-| **Одиночная — за ниндзя** | Управляешь ниндзя с клавиатуры, AI-курсор убегает. Цель — поймать его как можно быстрее. |
-| **Одиночная — за курсор** | Убегаешь мышкой (или пальцем) от AI-ниндзя. Цель — продержаться как можно дольше. |
-| **Мультиплеер** | Создай комнату, отправь другу ссылку, выберите роли. Соединение peer-to-peer (WebRTC), сервер не нужен. |
+| **Single player — ninja** | You control the ninja with the keyboard; an AI cursor flees. Catch it as fast as you can. |
+| **Single player — cursor** | Escape the AI ninja with your mouse (or finger). Survive as long as you can. |
+| **Multiplayer** | Create a room, send your friend the link, pick roles. Peer-to-peer (WebRTC), no game server. |
 
-### Сложность (одиночная игра)
+### Difficulty (single player)
 
-| Уровень | AI-курсор (ты — ниндзя) | AI-ниндзя (ты — курсор) |
+| Level | AI cursor (you are the ninja) | AI ninja (you are the cursor) |
 |---|---|---|
-| 🟢 Лёгкий | Медленный, замечает ниндзя только вблизи | Медленный, редко прыгает и применяет способности |
-| 🟡 Нормальный | Быстрее, видит дальше, иногда уворачивается от рывка | Предугадывает движение, делает рывок вблизи |
-| 🔴 Сложный | Быстрый, предугадывает движение, уворачивается от рывка | Быстрый, часто прыгает и применяет способности |
+| 🟢 Easy | Slow, only notices the ninja up close | Slow, rarely jumps or uses abilities |
+| 🟡 Normal | Faster, sees further, sometimes dodges dashes | Predicts your movement, dashes when close |
+| 🔴 Hard | Fast, predicts your movement, dodges dashes | Fast, jumps and uses abilities often |
 
-Рекорды (лучшее время) хранятся отдельно для каждой роли и сложности. Мультиплеер всегда без AI.
+Records (best time) are kept per role and difficulty. Multiplayer never uses AI.
 
-## Управление
+## Controls
 
-### 🥷 Ниндзя
+### 🥷 Ninja
 
-| Клавиша | Действие |
+| Key | Action |
 |---|---|
-| `A` / `D` или `←` / `→` | Бег (с разгоном) |
-| `Space`, `W` или `↑` | Прыжок |
-| У стены: `W` / `↑` | Карабкаться вверх |
-| У стены: `Space` | Прыжок от стены |
-| `S` или `↓` | Присесть |
-| `1`–`7` | Способности (см. ниже); иконки на панели тоже нажимаются |
+| `A` / `D` or `←` / `→` | Run (you accelerate) |
+| `Space`, `W` or `↑` | Jump |
+| On a wall: `W` / `↑` | Climb |
+| On a wall: `Space` | Wall jump |
+| `S` or `↓` | Crouch |
+| `1`–`7` | Abilities (see below); the on-screen icons are clickable too |
 
-Быстрые прыжки сразу после приземления копят **банни-хоп комбо** — каждый следующий прыжок выше. Клавиши привязаны к физическим кнопкам, поэтому работают на любой раскладке.
+Jumping right after landing builds a **bunny hop combo** — each jump goes higher. Keys are bound to physical positions, so any keyboard layout works.
 
-### 🎯 Курсор
+### 🎯 Cursor
 
-| Действие | Как |
+| Action | How |
 |---|---|
-| Движение | Мышь |
-| Нарисовать стену | Зажми левую кнопку мыши и веди. Линии — твёрдые препятствия для ниндзя (он отскакивает или стоит на них), исчезают через 5 секунд |
+| Move | Mouse |
+| Draw a wall | Hold the left button and drag. Walls are solid for the ninja (it bounces off or stands on them) and vanish after 5 seconds |
 
-### 📱 Телефон
+### 📱 Phones
 
-На сенсорных экранах курсор управляется пальцем (касание сразу рисует стену), а для ниндзя появляются экранные кнопки: ◀ ▶ — бег, ▲ — карабкаться, ⤒ — прыжок.
+On touch screens the cursor follows your finger (touching also draws a wall), and the ninja gets on-screen buttons: ◀ ▶ run, ▲ climb, ⤒ jump.
 
-## Способности ниндзя
+## Ninja abilities
 
-| # | Способность | Эффект | Длится | Перезарядка |
+| # | Ability | Effect | Lasts | Cooldown |
 |---|---|---|---|---|
-| 1 | 🚀 Супер-прыжок | Мощный прыжок вверх | 0.6 с | 1.25 с |
-| 2 | ⚡ Рывок | Рывок в сторону курсора | 0.4 с | 3 с |
-| 3 | 💪 Гигант | Ниндзя плавно вырастает на 80% | 2.5 с | 5 с |
-| 4 | 👥 Клоны | 4 клона-обманки (см. ниже) | 4 с | 6 с |
-| 5 | 💥 Волна | 3 ударные волны и тряска экрана; курсор под волной оглушён на 0.7 с | 0.8 с | 3.5 с |
-| 6 | ⏱️ Хронос | Замедляет курсор, ниндзя двигается как обычно | 2 с | 7 с |
-| 7 | 🧲 Магнит | Притягивает курсор к ниндзя | 2.5 с | 4 с |
+| 1 | 🚀 Super Jump | A powerful leap upwards | 0.6 s | 1.25 s |
+| 2 | ⚡ Dash | Dash towards the cursor | 0.4 s | 3 s |
+| 3 | 💪 Giant | The ninja smoothly grows by 80% | 2.5 s | 5 s |
+| 4 | 👥 Clones | 4 decoy clones (see below) | 4 s | 6 s |
+| 5 | 💥 Shockwave | 3 shockwaves and screen shake; a cursor hit by a wave is stunned for 0.7 s | 0.8 s | 3.5 s |
+| 6 | ⏱️ Chronos | Slows the cursor while the ninja moves as usual | 2 s | 7 s |
+| 7 | 🧲 Magnet | Pulls the cursor towards the ninja | 2.5 s | 4 s |
 
-Одновременно активна одна способность. Повторно её можно применить, когда прошла половина перезарядки. У AI-ниндзя есть ещё 🌀 **Телепорт**.
+Only one ability is active at a time. It can be used again once half of its cooldown has passed. The AI ninja also has 🌀 **Teleport**.
 
-### 👥 Клоны
+### 👥 Clones
 
-Ниндзя исчезает в облаке дыма, и из него выпрыгивают четыре клона. Каждый ведёт себя по-своему:
+The ninja vanishes in a puff of smoke and four clones leap out. Each behaves differently:
 
-- **два охотника** бегут за курсором, прыгают и лезут по стенам, заходя с разных сторон;
-- **беглец** убегает в противоположную от курсора сторону;
-- **трикстер** то стоит на месте, то резко срывается в случайную сторону или подпрыгивает.
+- **two hunters** chase the cursor, jumping and climbing, from different sides;
+- the **runner** flees away from the cursor;
+- the **trickster** stands still, then suddenly bolts or jumps.
 
-Для игрока-курсора клоны выглядят точно как настоящий ниндзя: тот же цвет, свечение и анимация. Ниндзя видит их розовыми и полупрозрачными. Клон, коснувшийся курсора, тоже его ловит. Через 4 секунды клоны исчезают в дыму.
+To the cursor player the clones look exactly like the real ninja: same colour, glow and animation. The ninja sees them pink and translucent. A clone that touches the cursor catches it. After 4 seconds the clones vanish in smoke.
 
-### Анимации
+### Animations
 
-У каждой способности своя анимация: ударное кольцо и шлейф искр у супер-прыжка, остаточные силуэты и вспышка у рывка, золотая аура у гиганта, дым у клонов, вспышка и тряска экрана у волны, циферблат и тонировка экрана у хроноса, силовые линии у магнита, портал у телепорта. За бегущим ниндзя (и клонами) тянется шлейф, который плавно растёт с разгоном и гаснет при остановке. В мультиплеере курсор видит те же эффекты. Если в системе включено «уменьшение движения», постоянные анимации отключаются.
+Every ability has its own animation: a ring and sparks for Super Jump, afterimages and a flash for Dash, a golden aura for Giant, smoke for Clones, a flash and screen shake for Shockwave, a clock dial and tint for Chronos, field lines for Magnet and portals for Teleport. A running ninja (and clones) leaves a trail that grows with speed and fades when stopping. In multiplayer the cursor player sees the same effects. With "reduce motion" enabled in the system, continuous animations are turned off.
 
-## Настройки
+## Settings
 
-В меню **Настройки** можно задать имя (подставляется в мультиплеере), посмотреть правила и список способностей и выбрать шапку для персонажа. Всё сохраняется в `localStorage`.
+In **Settings** you can set your name (used in multiplayer), read the rules and ability list, and pick a hat. Everything is stored in `localStorage`.
 
-## Мультиплеер: как это работает
+## How multiplayer works
 
-1. Хост нажимает **Создать игру** — создаётся комната с 6-символьным кодом и ссылкой вида `…/ninja-game/?join=ABC123`.
-2. Друг открывает ссылку (или вводит код вручную) — подключение устанавливается автоматически, до трёх попыток.
-3. Любой из игроков выбирает роль, второму достаётся оставшаяся. Роли раздаёт хост, поэтому одновременный клик не даст двум игрокам одну роль.
-4. Игра ниндзя — главная: она считает физику, способности и момент поимки и ~30 раз в секунду отправляет состояние; курсор отправляет свою позицию каждый кадр. Позиции идут по отдельному каналу без повторной отправки и упорядочивания (потерянный пакет не задерживает следующие), а события — роли, линии, поимка — по надёжному. Соперник рисуется с предсказанием по скорости с учётом измеренного пинга, поэтому почти не отстаёт. В игре виден пинг и тип связи: «напрямую» или «через сервер» (TURN). Координаты нормализованы (0…1), поэтому у игроков с разными экранами одно и то же поле.
-5. **Играть ещё** возвращает обоих к выбору ролей. Если гость вышел или пропала связь (проверка каждую секунду, таймаут 15 с), хост остаётся в открытой комнате и может пригласить кого-то ещё.
+1. The host clicks **Create game** — a room is created with a 6-character code and a link like `…/ninja-game/?join=ABC123`.
+2. The friend opens the link (or types the code); the connection is made automatically, with up to three attempts.
+3. Either player picks a role and the other gets the remaining one. The host assigns roles, so simultaneous clicks cannot give both players the same one.
+4. The ninja's machine is authoritative: it runs physics, abilities and catch detection and sends its state about 30 times a second; the cursor sends its position every frame. Positions travel over a separate unordered channel without retransmits (a lost packet does not delay later ones); events such as roles, walls and catches use the reliable channel. The opponent is drawn with velocity prediction that accounts for the measured ping. The game shows the ping and whether the link is `direct` or `relayed` (TURN). Coordinates are normalised (0…1), so players with different screens share the same field.
+5. **Play again** takes both players back to role selection. If the guest leaves or the connection drops (checked every second, 15 s timeout), the host stays in the open room and can invite someone else.
 
-Используется [PeerJS](https://peerjs.com/): публичный брокер PeerJS помогает игрокам найти друг друга, STUN-серверы Google — проложить прямое соединение.
+[PeerJS](https://peerjs.com/) is used: its public broker lets players find each other and Google's STUN servers help set up a direct connection.
 
-### TURN-сервер
+### TURN server
 
-Прямое соединение работает в большинстве домашних сетей. Если сеть одного из игроков его не пускает (мобильный интернет, рабочие сети, некоторые провайдеры), нужен TURN-ретранслятор. Без него игра честно скажет: «Комната найдена, но сеть одного из игроков не пускает прямое соединение».
+A direct connection works on most home networks. If one player's network blocks it (mobile data, work networks, some ISPs), a TURN relay is needed. Without one the game says: "Room found, but one player's network blocks direct connections".
 
-TURN подключается без правки кода — через секреты репозитория:
+TURN is configured through repository secrets, with no code changes:
 
-1. Получи TURN-доступ у любого провайдера, например бесплатный тариф [Metered](https://www.metered.ca/stun-turn) или [ExpressTURN](https://www.expressturn.com/): нужны адреса серверов, логин и пароль.
-2. Добавь секреты репозитория (**Settings → Secrets and variables → Actions**) или командой:
+1. Get TURN access from any provider, for example the free tier of [Metered](https://www.metered.ca/stun-turn) or [ExpressTURN](https://www.expressturn.com/). You need server URLs, a username and a password.
+2. Add repository secrets (**Settings → Secrets and variables → Actions**) or run:
    ```bash
-   gh secret set TURN_URLS --body "turn:адрес:80,turn:адрес:443?transport=tcp"
+   gh secret set TURN_URLS --body "turn:host:80,turn:host:443?transport=tcp"
    gh secret set TURN_USERNAME
    gh secret set TURN_CREDENTIAL
    ```
-3. Перезапусти деплой (**Actions → Deploy to GitHub Pages → Run workflow**) или запушь любой коммит.
+3. Redeploy (**Actions → Deploy to GitHub Pages → Run workflow**) or push any commit.
 
-Для локальной сборки скопируй [`.env.example`](.env.example) в `.env.local` и заполни те же значения. Логин и пароль TURN попадают в код страницы — так устроен WebRTC, поэтому используй отдельный аккаунт с лимитом трафика.
+For a local build, copy [`.env.example`](.env.example) to `.env.local` and fill in the same values. The TURN username and password end up in the page's code — that is how WebRTC works — so use a separate account with a traffic limit.
 
-## Локальный запуск
+## Running locally
 
-Нужен Node.js 18+.
+Requires Node.js 18+.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Игра откроется на <http://localhost:5173/ninja-game/>.
+The game opens at <http://localhost:5173/ninja-game/>.
 
-Сборка и предпросмотр продакшен-версии:
+Build and preview the production version:
 
 ```bash
 npm run build
 npm run preview
 ```
 
-## Деплой
+## Deployment
 
-Каждый пуш в `main` автоматически собирает проект и публикует его на GitHub Pages через GitHub Actions ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)). В настройках репозитория **Settings → Pages → Source** должно стоять **GitHub Actions**.
+Every push to `main` builds the project and publishes it to GitHub Pages through GitHub Actions ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)). In the repository, **Settings → Pages → Source** must be **GitHub Actions**.
 
-Если форкаешь репозиторий под другим именем, поменяй `base` в [`vite.config.js`](vite.config.js) на `/<имя-репозитория>/`.
+If you fork under a different name, change `base` in [`vite.config.js`](vite.config.js) to `/<repository-name>/`.
 
-## Стек
+## Tech stack
 
-- [React 18](https://react.dev/) — UI и игровой цикл
-- [Vite 5](https://vitejs.dev/) — сборка
-- [Tailwind CSS 3](https://tailwindcss.com/) — стили
+- [React 18](https://react.dev/) — UI and game loop
+- [Vite 5](https://vitejs.dev/) — build tool
+- [Tailwind CSS 3](https://tailwindcss.com/) — styling
 - [PeerJS](https://peerjs.com/) — WebRTC peer-to-peer
 
-## Структура
+## Project structure
 
 ```
 src/
-  App.jsx                      — экраны, ввод, игровой цикл, протокол мультиплеера
-  game/config.js               — константы, способности, уровни сложности
-  game/engine.js               — симуляция: физика, AI, клоны, способности, эффекты
-  game/network.js              — комнаты PeerJS: создание, подключение, повторы
-  components/AnimatedChaser.jsx — SVG-персонаж ниндзя
-  components/Effects.jsx       — анимации способностей
-  main.jsx, index.css          — точка входа и стили
-.github/workflows/deploy.yml   — деплой на GitHub Pages
+  App.jsx                       — screens, input, game loop, multiplayer protocol
+  game/config.js                — constants, abilities, difficulty levels
+  game/engine.js                — simulation: physics, AI, clones, abilities, effects
+  game/network.js               — PeerJS rooms: create, join, retries
+  components/AnimatedChaser.jsx — the SVG ninja
+  components/Effects.jsx        — ability animations
+  main.jsx, index.css           — entry point and styles
+.github/workflows/deploy.yml    — GitHub Pages deployment
 ```
 
-Игровое состояние живёт в одном изменяемом объекте вне React; один цикл `requestAnimationFrame` двигает симуляцию и перерисовывает кадр. Физика не зависит от частоты кадров (60 Гц и 120 Гц играются одинаково).
+Game state lives in one mutable object outside React; a single `requestAnimationFrame` loop advances the simulation and redraws the frame. Physics is frame-rate independent (60 Hz and 120 Hz play the same).
 
-## Лицензия
+## License
 
 MIT

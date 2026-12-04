@@ -31,7 +31,7 @@ const storage = {
 };
 
 const otherRole = (role) => (role === 'ninja' ? 'cursor' : 'ninja');
-const formatTime = (ms) => `${(ms / 1000).toFixed(1)} с`;
+const formatTime = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const getInviteLink = (code) => `${window.location.origin}${window.location.pathname}?join=${code}`;
 const isTouchDevice = () => window.matchMedia?.('(pointer: coarse)').matches ?? false;
 
@@ -75,11 +75,11 @@ const Notice = ({ text, onClose }) =>
   text ? (
     <div className="mb-4 bg-red-500/20 border border-red-500/50 text-red-200 text-sm rounded-lg px-4 py-3 flex items-start gap-3">
       <span className="flex-1">{text}</span>
-      <button onClick={onClose} className="text-red-300 hover:text-white" aria-label="Закрыть">✕</button>
+      <button onClick={onClose} className="text-red-300 hover:text-white" aria-label="Close">✕</button>
     </div>
   ) : null;
 
-const BackButton = ({ onClick, children = '← Назад' }) => (
+const BackButton = ({ onClick, children = '← Back' }) => (
   <button onClick={onClick} className="w-full mt-4 bg-slate-700 text-gray-300 px-5 py-2.5 rounded-lg hover:bg-slate-600 transition-colors">
     {children}
   </button>
@@ -92,7 +92,7 @@ const RoleCard = ({ role, onClick, disabled, children }) => (
     className={`bg-gradient-to-b ${role === 'ninja' ? 'from-red-600 to-red-800 border-red-500/50' : 'from-blue-600 to-blue-800 border-blue-500/50'} p-4 sm:p-5 rounded-xl hover:opacity-90 transition-opacity border disabled:opacity-50 disabled:cursor-wait`}
   >
     <div className="text-5xl mb-2">{role === 'ninja' ? '🥷' : '🎯'}</div>
-    <h3 className="text-lg font-bold text-white mb-2">{role === 'ninja' ? 'Ниндзя' : 'Курсор'}</h3>
+    <h3 className="text-lg font-bold text-white mb-2">{role === 'ninja' ? 'Ninja' : 'Cursor'}</h3>
     <div className="text-gray-200 text-xs space-y-1">{children}</div>
   </button>
 );
@@ -101,18 +101,18 @@ const Kbd = ({ children }) => <span className="bg-white/20 px-1.5 py-0.5 rounded
 
 const NinjaControls = () => (
   <>
-    <p>Лови курсор!</p>
-    <p><Kbd>A D</Kbd> / <Kbd>← →</Kbd> бег</p>
-    <p><Kbd>Space</Kbd> / <Kbd>W</Kbd> прыжок</p>
-    <p><Kbd>1-7</Kbd> способности</p>
+    <p>Catch the cursor!</p>
+    <p><Kbd>A D</Kbd> / <Kbd>← →</Kbd> run</p>
+    <p><Kbd>Space</Kbd> / <Kbd>W</Kbd> jump</p>
+    <p><Kbd>1-7</Kbd> abilities</p>
   </>
 );
 
 const CursorControls = () => (
   <>
-    <p>Убегай от ниндзя!</p>
-    <p><Kbd>🖱️</Kbd> движение</p>
-    <p><Kbd>ЛКМ</Kbd> зажать — рисовать стены</p>
+    <p>Escape the ninja!</p>
+    <p><Kbd>🖱️</Kbd> move</p>
+    <p>Hold <Kbd>LMB</Kbd> to draw walls</p>
   </>
 );
 
@@ -153,7 +153,7 @@ export default function NinjaGame() {
   const reduceMotion = useRef(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false).current;
 
   const game = gameRef.current;
-  const name = playerName.trim() || 'Игрок';
+  const name = playerName.trim() || 'Player';
 
   // ---------- Networking ----------
 
@@ -276,13 +276,13 @@ export default function NinjaGame() {
     const now = performance.now();
     switch (msg?.type) {
       case 'hello':
-        setOpponentName(String(msg.name || 'Игрок').slice(0, 20));
+        setOpponentName(String(msg.name || 'Player').slice(0, 20));
         break;
       case 'busy':
-        resetToMenu('В этой комнате уже идёт игра.');
+        resetToMenu('A game is already running in this room.');
         break;
       case 'bye': {
-        const text = msg.lost ? 'Соединение с соперником потеряно.' : 'Соперник вышел из игры.';
+        const text = msg.lost ? 'Lost connection to your opponent.' : 'Your opponent left the game.';
         if (isHost && sessionRef.current) {
           // The host keeps the room open and waits for the next player
           const conn = connRef.current;
@@ -293,7 +293,7 @@ export default function NinjaGame() {
           setRequestedRole(null);
           setOpponentName('');
           setScreen('hosting');
-          setNotice(`${text} Комната открыта — можно пригласить снова.`);
+          setNotice(`${text} The room is still open — you can invite again.`);
         } else {
           resetToMenu(text);
         }
@@ -380,7 +380,7 @@ export default function NinjaGame() {
   const joinGame = (rawCode) => {
     const code = normalizeRoomCode(rawCode);
     if (code.length !== 6) {
-      setNotice('Код комнаты — 6 символов.');
+      setNotice('A room code is 6 characters.');
       return;
     }
     closeNetwork();
@@ -420,7 +420,7 @@ export default function NinjaGame() {
       setLinkCopied(true);
       setTimeout(() => setLinkCopied(false), 3000);
     } catch {
-      setNotice('Не получилось скопировать — выдели ссылку вручную.');
+      setNotice('Copy failed — select the link manually.');
     }
   };
 
@@ -631,21 +631,21 @@ export default function NinjaGame() {
         <div className="text-center mb-6">
           <span className="text-7xl">🥷</span>
         </div>
-        <h1 className="text-3xl font-bold text-white mb-2 text-center">НИНДЗЯ ПОГОНЯ</h1>
-        <p className="text-gray-400 text-center mb-6">Выбери режим игры</p>
+        <h1 className="text-3xl font-bold text-white mb-2 text-center">NINJA CHASE</h1>
+        <p className="text-gray-400 text-center mb-6">Choose a game mode</p>
         <Notice text={notice} onClose={() => setNotice('')} />
 
         <div className="space-y-3">
-          <MenuButton gradient="from-orange-500 to-red-600" icon="🎮" title="Одиночная игра" subtitle="Играй за ниндзя или курсор против AI" onClick={() => { setNotice(''); setScreen('sp-select'); }} />
-          <MenuButton gradient="from-blue-500 to-purple-600" icon="👥" title="Мультиплеер" subtitle="Играй с другом онлайн" onClick={() => { setNotice(''); setScreen('mp-menu'); }} />
-          <MenuButton gradient="from-gray-600 to-gray-700" icon="⚙️" title="Настройки" subtitle="Имя, правила, способности и шапки" onClick={() => setScreen('settings')} />
+          <MenuButton gradient="from-orange-500 to-red-600" icon="🎮" title="Single Player" subtitle="Play as ninja or cursor against the AI" onClick={() => { setNotice(''); setScreen('sp-select'); }} />
+          <MenuButton gradient="from-blue-500 to-purple-600" icon="👥" title="Multiplayer" subtitle="Play online with a friend" onClick={() => { setNotice(''); setScreen('mp-menu'); }} />
+          <MenuButton gradient="from-gray-600 to-gray-700" icon="⚙️" title="Settings" subtitle="Name, rules, abilities and hats" onClick={() => setScreen('settings')} />
         </div>
 
         <div className="mt-6 text-center">
           <div className="inline-flex items-center gap-3 text-gray-500 text-sm">
-            <span>🥷 Ниндзя</span>
+            <span>🥷 Ninja</span>
             <span className="text-purple-400">VS</span>
-            <span>🎯 Курсор</span>
+            <span>🎯 Cursor</span>
           </div>
         </div>
       </Screen>
@@ -656,9 +656,9 @@ export default function NinjaGame() {
     return (
       <Screen width="max-w-xl">
         <div className="text-center mb-4"><span className="text-5xl">🎮</span></div>
-        <h1 className="text-2xl font-bold text-white mb-1 text-center">Одиночная игра</h1>
-        <p className="text-gray-400 text-center mb-4 text-sm">Выбери сложность и за кого играть</p>
-        <div className="grid grid-cols-3 gap-2 mb-4" role="radiogroup" aria-label="Сложность">
+        <h1 className="text-2xl font-bold text-white mb-1 text-center">Single Player</h1>
+        <p className="text-gray-400 text-center mb-4 text-sm">Pick a difficulty and a side</p>
+        <div className="grid grid-cols-3 gap-2 mb-4" role="radiogroup" aria-label="Difficulty">
           {DIFFICULTY_KEYS.map((level) => (
             <button
               key={level}
@@ -674,11 +674,11 @@ export default function NinjaGame() {
         <div className="grid grid-cols-2 gap-3 sm:gap-4">
           <RoleCard role="ninja" onClick={() => startSinglePlayer('ninja')}>
             <NinjaControls />
-            <p className="text-yellow-300/80">Поймай как можно быстрее!</p>
+            <p className="text-yellow-300/80">Catch it as fast as you can!</p>
           </RoleCard>
           <RoleCard role="cursor" onClick={() => startSinglePlayer('cursor')}>
             <CursorControls />
-            <p className="text-yellow-300/80">Продержись дольше!</p>
+            <p className="text-yellow-300/80">Survive as long as you can!</p>
           </RoleCard>
         </div>
         <BackButton onClick={() => setScreen('menu')} />
@@ -687,11 +687,11 @@ export default function NinjaGame() {
   }
 
   if (screen === 'settings') {
-    const tabs = [['name', 'Имя'], ['rules', 'Правила'], ['abilities', 'Способности'], ['hats', 'Шапки']];
+    const tabs = [['name', 'Name'], ['rules', 'Rules'], ['abilities', 'Abilities'], ['hats', 'Hats']];
     return (
       <Screen width="max-w-3xl">
         <div className="text-center mb-4"><span className="text-5xl">⚙️</span></div>
-        <h1 className="text-3xl font-bold text-white mb-6 text-center">Настройки</h1>
+        <h1 className="text-3xl font-bold text-white mb-6 text-center">Settings</h1>
 
         <div className="flex flex-wrap gap-1 sm:gap-2 mb-6 border-b border-gray-700">
           {tabs.map(([id, label]) => (
@@ -707,53 +707,53 @@ export default function NinjaGame() {
 
         {settingsTab === 'name' && (
           <div>
-            <label className="block text-gray-300 mb-2 text-sm font-medium" htmlFor="player-name">Твоё имя</label>
+            <label className="block text-gray-300 mb-2 text-sm font-medium" htmlFor="player-name">Your name</label>
             <input
               id="player-name"
               type="text"
               value={playerName}
               onChange={(e) => updateName(e.target.value)}
-              placeholder="Введи своё имя"
+              placeholder="Enter your name"
               className="w-full bg-slate-700 text-white px-4 py-3 rounded-lg border border-gray-600 focus:border-purple-500 focus:outline-none"
               maxLength={20}
             />
-            <p className="text-gray-400 text-xs mt-2">Сохраняется автоматически. Соперник увидит его в мультиплеере.</p>
+            <p className="text-gray-400 text-xs mt-2">Saved automatically. Your opponent sees it in multiplayer.</p>
           </div>
         )}
 
         {settingsTab === 'rules' && (
           <div className="space-y-4 text-gray-300">
-            <RulesBlock icon="🥷" title='Роль "Ниндзя"'>
-              <li>• Бег: <b className="text-purple-400">A/D</b> или <b className="text-purple-400">← →</b> (с разгоном)</li>
-              <li>• Прыжок: <b className="text-purple-400">Space</b>, <b className="text-purple-400">W</b> или <b className="text-purple-400">↑</b></li>
-              <li>• У стены: <b className="text-purple-400">W/↑</b> — карабкаться, <b className="text-purple-400">Space</b> — прыжок от стены</li>
-              <li>• <b className="text-purple-400">S/↓</b> — присесть, <b className="text-purple-400">1-7</b> — способности</li>
-              <li>• <span className="text-yellow-400">Банни-хоп:</span> прыгай сразу после приземления — каждый прыжок выше</li>
-              <li>• Цель: поймать курсор как можно быстрее</li>
+            <RulesBlock icon="🥷" title="Playing as the ninja">
+              <li>• Run: <b className="text-purple-400">A/D</b> or <b className="text-purple-400">← →</b> (you accelerate)</li>
+              <li>• Jump: <b className="text-purple-400">Space</b>, <b className="text-purple-400">W</b> or <b className="text-purple-400">↑</b></li>
+              <li>• On a wall: <b className="text-purple-400">W/↑</b> climbs, <b className="text-purple-400">Space</b> wall-jumps</li>
+              <li>• <b className="text-purple-400">S/↓</b> crouches, <b className="text-purple-400">1-7</b> use abilities</li>
+              <li>• <span className="text-yellow-400">Bunny hop:</span> jump right after landing and each jump gets higher</li>
+              <li>• Goal: catch the cursor as fast as you can</li>
             </RulesBlock>
-            <RulesBlock icon="🎯" title='Роль "Курсор"'>
-              <li>• Управление: мышь (на телефоне — палец)</li>
-              <li>• Зажми <b className="text-purple-400">ЛКМ</b> и веди — нарисуешь стену, она исчезнет через {LINE_LIFETIME / 1000} с</li>
-              <li>• Ниндзя может стоять на линиях и отскакивает от них</li>
-              <li>• Цель: продержаться как можно дольше</li>
+            <RulesBlock icon="🎯" title="Playing as the cursor">
+              <li>• Controls: mouse (finger on phones)</li>
+              <li>• Hold <b className="text-purple-400">LMB</b> and drag to draw a wall that vanishes after {LINE_LIFETIME / 1000} s</li>
+              <li>• The ninja can stand on walls and bounces off them</li>
+              <li>• Goal: survive as long as you can</li>
             </RulesBlock>
-            <RulesBlock icon="🎚️" title="Сложность (одиночная игра)">
-              <li>• <b>🟢 Лёгкий</b> — AI медленный и редко использует способности</li>
-              <li>• <b>🟡 Нормальный</b> — сбалансированный AI</li>
-              <li>• <b>🔴 Сложный</b> — AI быстрый, предугадывает движение и часто применяет способности</li>
-              <li>• Рекорды хранятся отдельно для каждой сложности</li>
+            <RulesBlock icon="🎚️" title="Difficulty (single player)">
+              <li>• <b>🟢 Easy</b> — slow AI that rarely uses abilities</li>
+              <li>• <b>🟡 Normal</b> — balanced AI</li>
+              <li>• <b>🔴 Hard</b> — fast AI that predicts your moves and uses abilities often</li>
+              <li>• Records are kept separately for each difficulty</li>
             </RulesBlock>
-            <RulesBlock icon="👥" title="Мультиплеер">
-              <li>• Один игрок создаёт комнату и отправляет ссылку, второй открывает её</li>
-              <li>• Каждый выбирает роль — второму достаётся оставшаяся</li>
-              <li>• Соединение напрямую между браузерами (WebRTC), без сервера</li>
+            <RulesBlock icon="👥" title="Multiplayer">
+              <li>• One player creates a room and sends the link, the other opens it</li>
+              <li>• Either player picks a role; the other gets the remaining one</li>
+              <li>• Browsers connect directly (WebRTC), no game server</li>
             </RulesBlock>
           </div>
         )}
 
         {settingsTab === 'abilities' && (
           <div>
-            <p className="text-gray-400 text-sm mb-4">Способность можно применить снова, когда прошла половина перезарядки.</p>
+            <p className="text-gray-400 text-sm mb-4">An ability can be used again once half of its cooldown has passed.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {ABILITY_KEYS.map((key, index) => {
                 const ability = ABILITIES[key];
@@ -764,9 +764,9 @@ export default function NinjaGame() {
                       <div className="flex-1">
                         <h4 className="text-white font-bold">{ability.name}</h4>
                         <div className="flex flex-wrap items-center gap-2 text-xs text-gray-400">
-                          <span className="bg-purple-600/30 px-2 py-0.5 rounded">Клавиша {index + 1}</span>
-                          <span>Перезарядка: {(ability.cooldown / 1000).toFixed(1)} с</span>
-                          <span>Длится: {(ability.duration / 1000).toFixed(1)} с</span>
+                          <span className="bg-purple-600/30 px-2 py-0.5 rounded">Key {index + 1}</span>
+                          <span>Cooldown: {(ability.cooldown / 1000).toFixed(1)} s</span>
+                          <span>Lasts: {(ability.duration / 1000).toFixed(1)} s</span>
                         </div>
                       </div>
                     </div>
@@ -780,9 +780,9 @@ export default function NinjaGame() {
 
         {settingsTab === 'hats' && (
           <div>
-            <p className="text-gray-400 text-sm mb-4">Шапка появится на твоём персонаже — ниндзя или курсоре, смотря за кого играешь.</p>
+            <p className="text-gray-400 text-sm mb-4">The hat appears on your character — ninja or cursor, whichever you play.</p>
             <div className="grid grid-cols-2 gap-4">
-              {[['none', '🚫', 'Без шапки', 'Классический вид'], ['tophat', '🎩', 'Цилиндр', 'Элегантный стиль']].map(([id, icon, title, subtitle]) => (
+              {[['none', '🚫', 'No hat', 'Classic look'], ['tophat', '🎩', 'Top hat', 'Elegant style']].map(([id, icon, title, subtitle]) => (
                 <button
                   key={id}
                   onClick={() => chooseHat(id)}
@@ -797,7 +797,7 @@ export default function NinjaGame() {
           </div>
         )}
 
-        <BackButton onClick={() => setScreen('menu')}>← Назад в меню</BackButton>
+        <BackButton onClick={() => setScreen('menu')}>← Back to menu</BackButton>
       </Screen>
     );
   }
@@ -806,16 +806,16 @@ export default function NinjaGame() {
     return (
       <Screen>
         <div className="text-center mb-4"><span className="text-5xl">👥</span></div>
-        <h1 className="text-2xl font-bold text-white mb-1 text-center">Мультиплеер</h1>
-        <p className="text-gray-400 text-center mb-5 text-sm">Играй с другом онлайн</p>
+        <h1 className="text-2xl font-bold text-white mb-1 text-center">Multiplayer</h1>
+        <p className="text-gray-400 text-center mb-5 text-sm">Play online with a friend</p>
         <Notice text={notice} onClose={() => setNotice('')} />
 
         <div className="mb-4">
-          <label className="text-gray-400 text-sm mb-1 block" htmlFor="mp-name">Твоё имя</label>
+          <label className="text-gray-400 text-sm mb-1 block" htmlFor="mp-name">Your name</label>
           <input
             id="mp-name"
             type="text"
-            placeholder="Игрок"
+            placeholder="Player"
             value={playerName}
             maxLength={20}
             onChange={(e) => updateName(e.target.value)}
@@ -824,16 +824,16 @@ export default function NinjaGame() {
         </div>
 
         <button onClick={hostGame} className="w-full bg-gradient-to-r from-green-500 to-emerald-600 text-white px-5 py-3 rounded-lg text-lg font-bold hover:opacity-90 transition-opacity">
-          🎮 Создать игру
+          🎮 Create game
         </button>
 
         <div className="relative my-4">
           <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-slate-600" /></div>
-          <div className="relative flex justify-center"><span className="px-3 bg-slate-800 text-gray-500 text-sm">или</span></div>
+          <div className="relative flex justify-center"><span className="px-3 bg-slate-800 text-gray-500 text-sm">or</span></div>
         </div>
 
         <form onSubmit={(e) => { e.preventDefault(); joinGame(inputRoomCode); }}>
-          <label className="text-gray-400 text-sm mb-1 block" htmlFor="room-code">Код комнаты</label>
+          <label className="text-gray-400 text-sm mb-1 block" htmlFor="room-code">Room code</label>
           <input
             id="room-code"
             type="text"
@@ -843,7 +843,7 @@ export default function NinjaGame() {
             className="w-full px-4 py-2.5 mb-3 rounded-lg bg-slate-700 text-white border border-slate-600 focus:border-blue-400 outline-none uppercase tracking-widest text-center font-mono"
           />
           <button type="submit" className="w-full bg-gradient-to-r from-blue-500 to-indigo-600 text-white px-5 py-3 rounded-lg text-lg font-bold hover:opacity-90 transition-opacity">
-            🚀 Присоединиться
+            🚀 Join
           </button>
         </form>
 
@@ -858,20 +858,20 @@ export default function NinjaGame() {
       <Screen>
         <div className="text-center mb-4"><span className="text-5xl">{hosting ? '⏳' : '🔌'}</span></div>
         <h2 className="text-2xl font-bold text-white mb-5 text-center">
-          {hosting ? (roomCode ? 'Ожидание игрока...' : 'Создаём комнату...') : 'Подключение...'}
+          {hosting ? (roomCode ? 'Waiting for a player...' : 'Creating room...') : 'Connecting...'}
         </h2>
 
         {hosting && roomCode && (
           <div className="bg-slate-700 rounded-xl p-5 mb-4">
-            <p className="text-gray-400 text-sm text-center">Код комнаты</p>
+            <p className="text-gray-400 text-sm text-center">Room code</p>
             <p className="text-4xl text-center text-white font-mono tracking-[0.3em] mb-3">{roomCode}</p>
-            <p className="text-gray-400 text-sm mb-1 text-center">Ссылка для друга:</p>
+            <p className="text-gray-400 text-sm mb-1 text-center">Link for your friend:</p>
             <p className="text-sm text-center text-purple-400 mb-3 font-mono break-all px-2 select-all">{getInviteLink(roomCode)}</p>
             <button
               onClick={copyInviteLink}
               className={`w-full px-4 py-2.5 rounded-lg transition-colors text-white ${linkCopied ? 'bg-green-600' : 'bg-purple-600 hover:bg-purple-500'}`}
             >
-              {linkCopied ? '✓ Ссылка скопирована!' : '📋 Скопировать ссылку'}
+              {linkCopied ? '✓ Link copied!' : '📋 Copy link'}
             </button>
           </div>
         )}
@@ -880,7 +880,7 @@ export default function NinjaGame() {
         {(!hosting || !roomCode) && (
           <div className="flex flex-col items-center gap-3">
             <div className="animate-spin rounded-full h-12 w-12 border-4 border-purple-500/30 border-t-purple-500" />
-            {!hosting && <p className="text-gray-400">Ищем комнату {roomCode}...</p>}
+            {!hosting && <p className="text-gray-400">Looking for room {roomCode}...</p>}
           </div>
         )}
 
@@ -893,9 +893,9 @@ export default function NinjaGame() {
     return (
       <Screen width="max-w-xl">
         <div className="text-center mb-2"><span className="text-5xl">🎭</span></div>
-        <h2 className="text-2xl font-bold text-white mb-2 text-center">Выбери роль</h2>
+        <h2 className="text-2xl font-bold text-white mb-2 text-center">Choose your role</h2>
         <div className="flex items-center justify-center gap-2 mb-5">
-          <span className="text-gray-400 text-sm">Играешь с:</span>
+          <span className="text-gray-400 text-sm">Playing with:</span>
           <span className="bg-purple-600 text-white px-3 py-0.5 rounded text-sm font-bold">{opponentName || '...'}</span>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:gap-4">
@@ -906,8 +906,8 @@ export default function NinjaGame() {
             <CursorControls />
           </RoleCard>
         </div>
-        {requestedRole && <p className="text-gray-400 text-center text-sm mt-4">Ждём подтверждения от соперника...</p>}
-        <BackButton onClick={() => resetToMenu()}>← Выйти</BackButton>
+        {requestedRole && <p className="text-gray-400 text-center text-sm mt-4">Waiting for your opponent to confirm...</p>}
+        <BackButton onClick={() => resetToMenu()}>← Leave</BackButton>
       </Screen>
     );
   }
@@ -929,10 +929,10 @@ export default function NinjaGame() {
 
   let result = null;
   if (game.over) {
-    if (isSingle && isNinja) result = { icon: '🎉', title: 'ПОЙМАЛ!', label: 'Время поимки:' };
-    else if (isSingle) result = { icon: '💀', title: 'ПОЙМАН!', label: 'Ты продержался:' };
-    else if (isNinja) result = { icon: '🎉', title: 'ПОБЕДА!', label: `Ты поймал ${opponentName} за:` };
-    else result = { icon: '💀', title: 'ПОЙМАН!', label: 'Ты продержался:' };
+    if (isSingle && isNinja) result = { icon: '🎉', title: 'GOTCHA!', label: 'Catch time:' };
+    else if (isSingle) result = { icon: '💀', title: 'CAUGHT!', label: 'You survived:' };
+    else if (isNinja) result = { icon: '🎉', title: 'VICTORY!', label: `You caught ${opponentName} in:` };
+    else result = { icon: '💀', title: 'CAUGHT!', label: 'You survived:' };
   }
 
   return (
@@ -953,18 +953,18 @@ export default function NinjaGame() {
         {ability && (
           <div className={`${ability.color} px-3 py-1.5 rounded-full text-white font-bold text-sm`}>{ability.emoji} {ability.name}</div>
         )}
-        {slowed && <div className="bg-orange-500 px-3 py-1.5 rounded-full text-white font-bold text-sm">⏱️ ЗАМЕДЛЕНИЕ</div>}
-        {stunned && <div className="bg-indigo-600 px-3 py-1.5 rounded-full text-white font-bold text-sm">💫 ОГЛУШЁН</div>}
+        {slowed && <div className="bg-orange-500 px-3 py-1.5 rounded-full text-white font-bold text-sm">⏱️ SLOWED</div>}
+        {stunned && <div className="bg-indigo-600 px-3 py-1.5 rounded-full text-white font-bold text-sm">💫 STUNNED</div>}
         {!isSingle && (
           <div className="bg-purple-600/80 px-3 py-1.5 rounded-full text-white text-sm">vs <span className="font-bold">{opponentName}</span></div>
         )}
         {!isSingle && netInfo && (
           <div
             className="bg-black/70 border border-slate-600 px-3 py-1.5 rounded-full text-sm tabular-nums"
-            title={netInfo.relay ? 'Соединение идёт через TURN-сервер' : 'Прямое соединение между игроками'}
+            title={netInfo.relay ? 'Connected through a TURN relay' : 'Direct connection between players'}
           >
-            <span className={netInfo.ping < 80 ? 'text-green-400' : netInfo.ping < 160 ? 'text-yellow-400' : 'text-red-400'}>📶 {netInfo.ping} мс</span>
-            {netInfo.relay != null && <span className="text-gray-400"> · {netInfo.relay ? 'через сервер' : 'напрямую'}</span>}
+            <span className={netInfo.ping < 80 ? 'text-green-400' : netInfo.ping < 160 ? 'text-yellow-400' : 'text-red-400'}>📶 {netInfo.ping} ms</span>
+            {netInfo.relay != null && <span className="text-gray-400"> · {netInfo.relay ? 'relayed' : 'direct'}</span>}
           </div>
         )}
       </div>
@@ -973,7 +973,7 @@ export default function NinjaGame() {
         onClick={() => resetToMenu()}
         className="absolute top-3 left-3 z-50 bg-black/80 border border-gray-600 text-white px-3 py-2 rounded-lg hover:bg-gray-800 transition-colors text-sm"
       >
-        ← Меню
+        ← Menu
       </button>
 
       {/* Field */}
@@ -1136,8 +1136,8 @@ export default function NinjaGame() {
           <div className={`absolute ${isNinja ? 'top-[13rem] sm:top-32' : 'top-24 sm:top-20'} left-1/2 -translate-x-1/2 z-20 pointer-events-none px-4 w-max max-w-full`}>
             <div className="bg-black/70 px-5 py-2.5 rounded-full border border-purple-500/50 text-white text-sm sm:text-base text-center">
               {isNinja
-                ? (touch ? '🥷 Кнопки внизу — бег и прыжок, иконки сверху — способности' : '🥷 Лови курсор! A/D — бег, Space — прыжок, 1-7 — способности')
-                : (touch ? '🎯 Води пальцем — убегай и рисуй стены!' : '🎯 Убегай мышкой! Зажми ЛКМ — рисуй стены')}
+                ? (touch ? '🥷 Buttons below to run and jump, icons above for abilities' : '🥷 Catch the cursor! A/D run, Space jump, 1-7 abilities')
+                : (touch ? '🎯 Drag your finger to escape and draw walls!' : '🎯 Escape with the mouse! Hold LMB to draw walls')}
             </div>
           </div>
         )}
@@ -1153,22 +1153,22 @@ export default function NinjaGame() {
               <p className="text-5xl font-bold text-yellow-400 mb-3 tabular-nums">{formatTime(game.elapsed)}</p>
               {game.result && (
                 <p className="text-red-100 mb-6">
-                  {game.result.isRecord ? '🏆 Новый рекорд!' : `Рекорд: ${formatTime(game.result.best)}`}
+                  {game.result.isRecord ? '🏆 New record!' : `Best: ${formatTime(game.result.best)}`}
                 </p>
               )}
               <button
                 onClick={isSingle ? () => startSinglePlayer(game.role) : restartMultiplayer}
                 className="mt-2 w-full bg-gradient-to-r from-green-500 to-green-600 text-white px-8 py-4 rounded-2xl text-2xl font-bold hover:scale-105 transition-transform"
               >
-                🔄 {isSingle ? 'Ещё раз!' : 'Играть ещё!'}
+                🔄 {isSingle ? 'Try again!' : 'Play again!'}
               </button>
               {isSingle && (
                 <button onClick={() => { gameRef.current = null; setScreen('sp-select'); }} className="block w-full mt-3 bg-slate-700 text-white px-8 py-3 rounded-xl text-lg hover:bg-slate-600 transition-colors">
-                  🎭 Сменить роль
+                  🎭 Change role
                 </button>
               )}
               <button onClick={() => resetToMenu()} className="block w-full mt-3 bg-slate-800 text-white px-8 py-3 rounded-xl text-lg hover:bg-slate-700 transition-colors">
-                ← Главное меню
+                ← Main menu
               </button>
             </div>
           </div>
@@ -1246,12 +1246,12 @@ const TouchPad = ({ game }) => {
   return (
     <>
       <div className="absolute bottom-6 left-4 z-50 flex gap-3">
-        <button className={btn} {...hold('left')} aria-label="Влево">◀</button>
-        <button className={btn} {...hold('right')} aria-label="Вправо">▶</button>
+        <button className={btn} {...hold('left')} aria-label="Left">◀</button>
+        <button className={btn} {...hold('right')} aria-label="Right">▶</button>
       </div>
       <div className="absolute bottom-6 right-4 z-50 flex gap-3">
-        <button className={btn} {...hold('up')} aria-label="Карабкаться">▲</button>
-        <button className={btn} {...hold('jump')} aria-label="Прыжок">⤒</button>
+        <button className={btn} {...hold('up')} aria-label="Climb">▲</button>
+        <button className={btn} {...hold('jump')} aria-label="Jump">⤒</button>
       </div>
     </>
   );

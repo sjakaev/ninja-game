@@ -7,7 +7,7 @@ const MAX_ATTEMPTS = 3;
 
 // STUN finds a direct route between the players. When a NAT blocks it (mobile internet, office
 // networks, many ISPs) only a TURN relay helps; its credentials come from the build environment
-// (see README → "TURN-сервер"), so they are not hard-coded and can be rotated.
+// (see README → "TURN server"), so they are not hard-coded and can be rotated.
 const env = import.meta.env;
 const TURN_SERVERS = env.VITE_TURN_URLS
   ? [{
@@ -24,8 +24,8 @@ const ICE_SERVERS = [
 ];
 
 const DIRECT_CONNECTION_FAILED = hasTurnServer
-  ? 'Комната найдена, но соединиться не удалось даже через ретранслятор. Проверь интернет и попробуй ещё раз.'
-  : 'Комната найдена, но сеть одного из игроков не пускает прямое соединение (так бывает с мобильным интернетом и рабочими сетями). Попробуйте подключиться к одной Wi-Fi сети.';
+  ? 'Room found, but the connection failed even through the relay. Check your internet and try again.'
+  : "Room found, but one player's network blocks direct connections (common on mobile data and work networks). Try connecting to the same Wi-Fi.";
 
 const PEER_OPTIONS = { debug: import.meta.env.DEV ? 1 : 0, config: { iceServers: ICE_SERVERS } };
 
@@ -57,7 +57,7 @@ export const hostRoom = ({ onReady, onConnection, onError }) => {
     attempts += 1;
     const code = generateRoomCode();
     peer = new Peer(PEER_PREFIX + code, PEER_OPTIONS);
-    timer = setTimeout(() => fail('Не удалось создать комнату: сервер не отвечает.'), 10000);
+    timer = setTimeout(() => fail('Could not create a room: the server is not responding.'), 10000);
 
     peer.on('open', () => {
       clearTimeout(timer);
@@ -80,7 +80,7 @@ export const hostRoom = ({ onReady, onConnection, onError }) => {
         peer.destroy();
         start();
       } else {
-        fail('Не удалось создать комнату. Проверь интернет и попробуй ещё раз.');
+        fail('Could not create a room. Check your internet and try again.');
       }
     });
   };
@@ -131,7 +131,7 @@ export const joinRoom = (code, { onOpen, onError }) => {
     let iceStarted = false; // the host replied and both sides are trying network routes
     timer = setTimeout(() => {
       if (iceStarted && conn === current) fail(DIRECT_CONNECTION_FAILED);
-      else retry(conn, 'Не удалось подключиться: время ожидания истекло.');
+      else retry(conn, 'Could not connect: the request timed out.');
     }, 12000);
     conn.on('open', () => {
       if (destroyed || conn !== current) return;
@@ -143,7 +143,7 @@ export const joinRoom = (code, { onOpen, onError }) => {
     conn.on('error', (err) => {
       // PeerJS reports ICE failure as 'negotiation-failed' before the state event
       if (err?.type === 'negotiation-failed' && conn === current) fail(DIRECT_CONNECTION_FAILED);
-      else retry(conn, 'Не удалось подключиться к комнате.');
+      else retry(conn, 'Could not connect to the room.');
     });
     // The host answered but no network route works: retrying will not help, so say why right away
     conn.on('iceStateChanged', (state) => {
@@ -152,15 +152,15 @@ export const joinRoom = (code, { onOpen, onError }) => {
     });
   };
 
-  timer = setTimeout(() => fail('Сервер не отвечает. Попробуй ещё раз.'), 10000);
+  timer = setTimeout(() => fail('The server is not responding. Try again.'), 10000);
   peer.on('open', () => {
     clearTimeout(timer);
     connect();
   });
   peer.on('error', (err) => {
     if (destroyed || connected) return;
-    if (err.type === 'peer-unavailable') retry(current, 'Комната не найдена. Проверь код или ссылку.');
-    else if (current || !peer.open) fail('Ошибка соединения с сервером. Попробуй ещё раз.');
+    if (err.type === 'peer-unavailable') retry(current, 'Room not found. Check the code or link.');
+    else if (current || !peer.open) fail('Server connection error. Try again.');
   });
   peer.on('disconnected', () => !destroyed && !connected && peer.reconnect());
 

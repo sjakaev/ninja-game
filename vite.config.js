@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// Замени 'your-repo-name' на название твоего репозитория
+// base must match the GitHub repository name
 export default defineConfig({
   plugins: [react()],
-  base: '/ninja-game/', // Замени на название твоего репо!
+  base: '/ninja-game/', // change this if you fork under another name
 })
